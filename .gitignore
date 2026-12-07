@@ -37,3 +37,13 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+### OAuth Secrets & Local Data ###
+credentials.json
+client_secret*.json
+tokens/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+.cache/
