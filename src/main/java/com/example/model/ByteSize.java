@@ -21,6 +21,10 @@ public class ByteSize implements Comparable<ByteSize> {
          }
      }
 
+     public long bytes() {
+         return bytes;
+     }
+
 
     public static ByteSize unknown() {
         return new ByteSize(-1);
