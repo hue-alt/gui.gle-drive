@@ -1,0 +1,15 @@
+package com.example.core.port;
+
+import com.example.model.AccountId;
+import com.example.model.AccountProfile;
+import com.example.model.ItemId;
+
+import java.util.List;
+
+public interface DriveGateway {
+    AccountProfile fetchProfile(AccountId accountId);
+    List<DriveItem> fetchAllMetadata(AccountId accountId);
+    DriveItem createFolder(AccountId accountId, ItemId parentId, String name);
+    DriveItem rename(AccountId accountId, ItemId itemId, String newName);
+    void moveToTrash(AccountId accountId, ItemId itemId);
+}
