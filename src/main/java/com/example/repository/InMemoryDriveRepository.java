@@ -1,13 +1,12 @@
 package com.example.repository;
 
-import com.example.core.port.DriveItem;
-import com.example.core.port.DriveRepository;
 import com.example.model.AccountId;
+import com.example.model.DriveItem;
 import com.example.model.ItemId;
 
 import java.util.*;
 
-public class InMemoryDriveRepository implements DriveRepository {
+public class InMemoryDriveRepository extends AbstractDriveRepository {
     Map<AccountId, Map<ItemId, DriveItem>> savedItems = new HashMap<>();
     @Override
     public void saveAll(AccountId accountId, Collection<DriveItem> items) {
@@ -41,25 +40,6 @@ public class InMemoryDriveRepository implements DriveRepository {
         }else{
             return savedItems.get(accountId).get(itemId);
         }
-    }
-
-    @Override
-    public List<DriveItem> folderPath(AccountId accountId, ItemId folderId) {
-        Set<ItemId> visited = new HashSet<>();
-        List<DriveItem> listedItems = new LinkedList<>();
-        ItemId currentId = folderId;
-        while (currentId != null && visited.add(currentId)) {
-            DriveItem folder = findById(accountId, currentId);
-            if (folder == null) {
-                break;
-            }
-            listedItems.addFirst(folder);
-            if (currentId.equals(ItemId.root())) {
-                break;
-            }
-            currentId = folder.parentId();
-        }
-        return listedItems;
     }
 
     @Override

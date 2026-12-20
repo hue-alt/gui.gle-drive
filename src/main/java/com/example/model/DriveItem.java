@@ -1,0 +1,18 @@
+package com.example.model;
+
+import java.time.Instant;
+
+public sealed interface DriveItem permits DriveFolder, CloudFile, GoogleWorkspaceDoc {
+    ItemId id();
+    AccountId accountId();
+    String name();
+    MimeType mimeType();
+    ItemId parentId();
+    Instant modifiedTime();
+    boolean trashed();
+    boolean starred();
+    String defaultAction();
+    boolean isNavigable();
+    boolean isSupportingDownloads();
+    ByteSize displaySize();
+}

@@ -16,12 +16,8 @@ public record MimeType(String mimeType) {
             case "application/vnd.google-apps.presentation" -> FileCategory.GOOGLE_SLIDE;
             case "application/pdf" -> FileCategory.PDF;
             case "application/json", "application/xml" -> FileCategory.TEXT;
-            case "application/zip",
-                 "application/gzip",
-                 "application/x-tar",
-                 "application/x-7z-compressed",
-                 "application/x-rar-compressed",
-                 "application/vnd.rar" -> FileCategory.ARCHIVE;
+            case "application/zip", "application/gzip", "application/x-tar", "application/x-7z-compressed",
+                 "application/x-rar-compressed", "application/vnd.rar" -> FileCategory.ARCHIVE;
             default -> {
                 if (mimeType.startsWith("image/")) {
                     yield FileCategory.IMAGE;

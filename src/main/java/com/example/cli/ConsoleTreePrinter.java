@@ -1,6 +1,6 @@
 package com.example.cli;
 
-import com.example.core.port.DriveItem;
+import com.example.model.DriveItem;
 import com.example.model.ItemId;
 
 import javax.swing.tree.TreeNode;
@@ -22,7 +22,7 @@ public class ConsoleTreePrinter {
 
         for(DriveItem item : listedItems){
             tree.append(" ");
-            if(item.mimeType().isFolder()){
+            if (item.isNavigable()) {
                 tree.append("[DIR ] ");
 
             }else{
