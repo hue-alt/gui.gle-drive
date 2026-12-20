@@ -1,5 +1,6 @@
 package com.example.repository;
 
+import com.example.core.SyncChanges;
 import com.example.model.AccountId;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
@@ -51,5 +52,23 @@ public class InMemoryDriveRepository extends AbstractDriveRepository {
                 savedItems.get(accountId).remove(itemId);
             }
         }
+    }
+
+    @Override
+    protected int saveChanges(AccountId accountId, SyncChanges changes) {
+        int numOfChanges = 0;
+        if (changes.upserted() != null && !changes.upserted().isEmpty()) {
+            saveAll(accountId, changes.upserted());
+            numOfChanges += changes.upserted().size();
+        }
+        Map<ItemId, DriveItem> accountItems = savedItems.get(accountId);
+        if (accountItems != null && changes.removedIds() != null) {
+            for (ItemId itemId : changes.removedIds()) {
+                if (accountItems.remove(itemId) != null) {
+                    numOfChanges++;
+                }
+            }
+        }
+        return numOfChanges;
     }
 }

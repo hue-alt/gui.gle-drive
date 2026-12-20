@@ -1,17 +1,15 @@
 package com.example.repository;
 
+import com.example.core.SyncChanges;
+import com.example.core.port.DriveChangeListener;
 import com.example.core.port.DriveRepository;
 import com.example.model.AccountId;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
 
-import java.util.HashSet;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 public abstract class AbstractDriveRepository implements DriveRepository {
-
     @Override
     public List<DriveItem> folderPath(AccountId accountId, ItemId folderId) {
         Set<ItemId> visited = new HashSet<>();
@@ -29,5 +27,25 @@ public abstract class AbstractDriveRepository implements DriveRepository {
             currentId = folder.parentId();
         }
         return listedItems;
+    }
+    List<DriveChangeListener>listeners = new ArrayList<>();
+    public void addListener(DriveChangeListener listener) {
+        listeners.add(listener);
+    }
+    public void removeListener(DriveChangeListener listener) {
+        listeners.remove(listener);
+    }
+
+    protected abstract int saveChanges(AccountId accountId, SyncChanges changes);
+
+    public final void driveSync(AccountId accountId, SyncChanges syncChanges) {
+        if(syncChanges == null || accountId == null) {
+            throw new NullPointerException("SyncChanges/accountId must not be null");
+        }
+        int numberOfChanges = saveChanges(accountId, syncChanges);
+        String message = String.format("Drive Sync Complete (%d changes)", numberOfChanges);
+        for(DriveChangeListener listener : listeners) {
+            listener.changedFilesOnDrive(accountId, message);
+        }
     }
 }
