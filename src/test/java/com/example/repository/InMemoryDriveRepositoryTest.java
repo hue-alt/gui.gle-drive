@@ -14,7 +14,6 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -35,7 +34,7 @@ class InMemoryDriveRepositoryTest {
 
         assertEquals(List.of(fileA), repository.listContent(accountA, ItemId.root()));
         assertEquals(List.of(fileB), repository.listContent(accountB, ItemId.root()));
-        assertNull(repository.findById(accountA, new ItemId("f2")));
+        assertTrue(repository.findById(accountA, new ItemId("f2")).isEmpty());
         assertTrue(repository.listContent(new AccountId("unknown@gmail.com"), ItemId.root()).isEmpty());
     }
 
@@ -90,7 +89,7 @@ class InMemoryDriveRepositoryTest {
         repository.deleteByIds(account, List.of(new ItemId("1")));
 
         assertEquals(List.of(active), visibleBeforeDelete);
-        assertNull(repository.findById(account, new ItemId("1")));
+        assertTrue(repository.findById(account, new ItemId("1")).isEmpty());
         assertTrue(repository.listContent(account, ItemId.root()).isEmpty());
         assertThrows(IllegalArgumentException.class, () -> repository.deleteByIds(new AccountId("missing@gmail.com"), List.of(new ItemId("1"))));
     }

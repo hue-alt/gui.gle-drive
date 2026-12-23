@@ -16,10 +16,11 @@ public abstract class AbstractDriveRepository implements DriveRepository {
         List<DriveItem> listedItems = new LinkedList<>();
         ItemId currentId = folderId;
         while (currentId != null && visited.add(currentId)) {
-            DriveItem folder = findById(accountId, currentId);
-            if (folder == null) {
+            Optional<DriveItem> maybeFolder = findById(accountId, currentId);
+            if (maybeFolder.isEmpty()) {
                 break;
             }
+            DriveItem folder = maybeFolder.get();
             listedItems.addFirst(folder);
             if (currentId.equals(ItemId.root())) {
                 break;

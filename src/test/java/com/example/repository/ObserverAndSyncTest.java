@@ -26,7 +26,6 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -54,7 +53,7 @@ class ObserverAndSyncTest {
         assertEquals(2, display.getNumOfChanges());
         assertEquals(List.of("user@gmail.com|Drive Sync Complete (2 changes)", "user@gmail.com|Drive Sync Complete (2 changes)"), recorder.messages);
         assertEquals(List.of(updatedFile1), repository.listContent(account, ItemId.root()));
-        assertNull(repository.findById(account, new ItemId("f2")));
+        assertTrue(repository.findById(account, new ItemId("f2")).isEmpty());
     }
 
     @Test

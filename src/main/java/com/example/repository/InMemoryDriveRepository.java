@@ -1,5 +1,7 @@
 package com.example.repository;
 
+import com.example.core.DriveItemComparators;
+import com.example.core.DriveQuery;
 import com.example.core.SyncChanges;
 import com.example.model.AccountId;
 import com.example.model.DriveItem;
@@ -35,12 +37,11 @@ public class InMemoryDriveRepository extends AbstractDriveRepository {
     }
 
     @Override
-    public DriveItem findById(AccountId accountId, ItemId itemId) {
-        if(!savedItems.containsKey(accountId)) {
-            return null;
-        }else{
-            return savedItems.get(accountId).get(itemId);
+    public Optional<DriveItem> findById(AccountId accountId, ItemId itemId) {
+        if (!savedItems.containsKey(accountId)) {
+            return Optional.empty();
         }
+        return Optional.ofNullable(savedItems.get(accountId).get(itemId));
     }
 
     @Override
@@ -70,5 +71,22 @@ public class InMemoryDriveRepository extends AbstractDriveRepository {
             }
         }
         return numOfChanges;
+    }
+
+    @Override
+    public List<DriveItem> query(DriveQuery query) {
+        Map<ItemId, DriveItem> accountItems = savedItems.get(query.accountId());
+        if (accountItems == null) {
+            return List.of();
+        }
+        String searchText = query.searchText();
+        String needle = (searchText == null || searchText.isBlank()) ? null : searchText.toLowerCase(Locale.ROOT);
+        return accountItems.values().stream()
+                .filter(item -> query.parentId() == null || Objects.equals(item.parentId(), query.parentId()))
+                .filter(item -> !item.trashed() || query.includeTrashed())
+                .filter(item -> !query.starredOnly() || item.starred())
+                .filter(item -> needle == null || item.name().toLowerCase(Locale.ROOT).contains(needle))
+                .sorted(DriveItemComparators.compare(query.sortField(), query.sortDirection()))
+                .toList();
     }
 }
