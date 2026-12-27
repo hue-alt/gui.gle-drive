@@ -1,0 +1,145 @@
+package com.example.google;
+
+import com.example.core.exception.DriveSyncException;
+import com.example.core.port.DriveGateway;
+import com.example.model.AccountId;
+import com.example.model.AccountProfile;
+import com.example.model.DriveItem;
+import com.example.model.ItemId;
+import com.google.api.services.drive.Drive;
+import com.google.api.services.drive.model.About;
+import com.google.api.services.drive.model.File;
+import com.google.api.services.drive.model.FileList;
+
+import java.io.IOException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
+
+public class GoogleDriveGateway implements DriveGateway {
+    private static final String FILE_FIELDS = "id,name,mimeType,parents,modifiedTime,trashed,starred,size,md5Checksum";
+    private static final String LIST_FIELDS = "nextPageToken,files(" + FILE_FIELDS + ")";
+    private static final String ABOUT_FIELDS = "user(emailAddress,displayName,photoLink),storageQuota(limit,usage)";
+    private static final int PAGE_SIZE = 1000;
+
+    private final Function<AccountId, Drive> clientProvider;
+
+    public GoogleDriveGateway(GoogleAuthService authService) {
+        this(Objects.requireNonNull(authService, "authService must not be null")::buildDriveClient);
+    }
+
+    public GoogleDriveGateway(Function<AccountId, Drive> clientProvider) {
+        this.clientProvider = Objects.requireNonNull(clientProvider, "clientProvider must not be null");
+    }
+
+    @Override
+    public AccountProfile fetchProfile(AccountId accountId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        try {
+            About about = drive.about()
+                    .get()
+                    .setFields(ABOUT_FIELDS)
+                    .execute();
+            return GoogleDriveMapper.toAccountProfile(accountId, about, Instant.now());
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to fetch Google Drive profile for account: " + accountId.value(), e);
+        }
+    }
+
+    @Override
+    public List<DriveItem> fetchAllMetadata(AccountId accountId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        List<DriveItem> items = new ArrayList<>();
+        String pageToken = null;
+        try {
+            do {
+                FileList result = drive.files()
+                        .list()
+                        .setSpaces("drive")
+                        .setPageSize(PAGE_SIZE)
+                        .setPageToken(pageToken)
+                        .setSupportsAllDrives(true)
+                        .setIncludeItemsFromAllDrives(true)
+                        .setFields(LIST_FIELDS)
+                        .execute();
+
+                List<File> files = result.getFiles();
+                if (files != null) {
+                    for (File file : files) {
+                        items.add(GoogleDriveMapper.toDriveItem(accountId, file));
+                    }
+                }
+                pageToken = result.getNextPageToken();
+            } while (pageToken != null && !pageToken.isBlank());
+            return items;
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to fetch Google Drive metadata for account: " + accountId.value(), e);
+        }
+    }
+
+    @Override
+    public DriveItem createFolder(AccountId accountId, ItemId parentId, String name) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(parentId, "parentId must not be null");
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Folder name must not be blank");
+        }
+        Drive drive = clientProvider.apply(accountId);
+        File metadata = new File()
+                .setName(name)
+                .setMimeType(GoogleDriveMapper.FOLDER_MIME_TYPE)
+                .setParents(List.of(parentId.value()));
+        try {
+            File created = drive.files()
+                    .create(metadata)
+                    .setSupportsAllDrives(true)
+                    .setFields(FILE_FIELDS)
+                    .execute();
+            return GoogleDriveMapper.toDriveItem(accountId, created);
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to create folder '" + name + "' on Google Drive", e);
+        }
+    }
+
+    @Override
+    public DriveItem rename(AccountId accountId, ItemId itemId, String newName) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        if (newName == null || newName.isBlank()) {
+            throw new IllegalArgumentException("New name must not be blank");
+        }
+        Drive drive = clientProvider.apply(accountId);
+        File metadata = new File().setName(newName);
+        try {
+            File updated = drive.files()
+                    .update(itemId.value(), metadata)
+                    .setSupportsAllDrives(true)
+                    .setFields(FILE_FIELDS)
+                    .execute();
+            return GoogleDriveMapper.toDriveItem(accountId, updated);
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to rename item " + itemId.value() + " on Google Drive", e);
+        }
+    }
+
+    @Override
+    public void moveToTrash(AccountId accountId, ItemId itemId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        File metadata = new File().setTrashed(true);
+        try {
+            drive.files()
+                    .update(itemId.value(), metadata)
+                    .setSupportsAllDrives(true)
+                    .setFields("id,trashed")
+                    .execute();
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to move item " + itemId.value() + " to trash on Google Drive", e);
+        }
+    }
+}
