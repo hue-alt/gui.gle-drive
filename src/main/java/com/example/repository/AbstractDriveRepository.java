@@ -8,6 +8,7 @@ import com.example.model.DriveItem;
 import com.example.model.ItemId;
 
 import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public abstract class AbstractDriveRepository implements DriveRepository {
     @Override
@@ -29,7 +30,7 @@ public abstract class AbstractDriveRepository implements DriveRepository {
         }
         return listedItems;
     }
-    List<DriveChangeListener>listeners = new ArrayList<>();
+    private final List<DriveChangeListener> listeners = new CopyOnWriteArrayList<>();
     public void addListener(DriveChangeListener listener) {
         listeners.add(listener);
     }

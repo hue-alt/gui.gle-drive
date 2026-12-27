@@ -8,16 +8,19 @@ import com.example.model.DriveItem;
 import com.example.model.ItemId;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class InMemoryDriveRepository extends AbstractDriveRepository {
-    Map<AccountId, Map<ItemId, DriveItem>> savedItems = new HashMap<>();
+    Map<AccountId, Map<ItemId, DriveItem>> savedItems = new ConcurrentHashMap<>();
     @Override
     public void saveAll(AccountId accountId, Collection<DriveItem> items) {
-        if(!savedItems.containsKey(accountId)) {
-            savedItems.put(accountId, new HashMap<>());
+        Map<ItemId, DriveItem> accountItems = savedItems.get(accountId);
+        if (accountItems == null) {
+            savedItems.putIfAbsent(accountId, new ConcurrentHashMap<>());
+            accountItems = savedItems.get(accountId);
         }
-        for(DriveItem item : items) {
-            savedItems.get(accountId).put(item.id(), item);
+        for (DriveItem item : items) {
+            accountItems.put(item.id(), item);
         }
     }
 

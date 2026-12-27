@@ -3,15 +3,17 @@ package com.example.cli;
 import com.example.core.port.DriveChangeListener;
 import com.example.model.AccountId;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 public class ConsoleSyncDisplay implements DriveChangeListener {
-    private int numOfChanges = 0;
+    private final AtomicLong numOfChanges = new AtomicLong(0);
     @Override
     public void changedFilesOnDrive(AccountId accountId, String message) {
-        numOfChanges++;
-        System.out.println(accountId.value() + ": " + numOfChanges + " " + message);
+        long current = numOfChanges.incrementAndGet();
+        System.out.println(accountId.value() + ": " + current + " " + message);
     }
 
-    public int getNumOfChanges() {
-        return numOfChanges;
+    public long getNumOfChanges() {
+        return numOfChanges.get();
     }
 }
