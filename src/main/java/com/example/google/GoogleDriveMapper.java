@@ -1,0 +1,95 @@
+package com.example.google;
+
+import com.example.model.AccountId;
+import com.example.model.AccountProfile;
+import com.example.model.ByteSize;
+import com.example.model.CloudFile;
+import com.example.model.DriveFolder;
+import com.example.model.DriveItem;
+import com.example.model.GoogleWorkspaceDoc;
+import com.example.model.ItemId;
+import com.example.model.MimeType;
+import com.example.model.StorageQuota;
+import com.google.api.client.util.DateTime;
+import com.google.api.services.drive.model.About;
+import com.google.api.services.drive.model.File;
+import com.google.api.services.drive.model.User;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+
+public final class GoogleDriveMapper {
+    public static final String FOLDER_MIME_TYPE = "application/vnd.google-apps.folder";
+    private static final String FALLBACK_MIME_TYPE = "application/octet-stream";
+
+    private GoogleDriveMapper() {
+    }
+
+    public static DriveItem toDriveItem(AccountId accountId, File file) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(file, "file must not be null");
+
+        ItemId id = new ItemId(file.getId());
+        String name = file.getName() != null && !file.getName().isBlank() ? file.getName() : id.value();
+        String rawMime = file.getMimeType() != null && !file.getMimeType().isBlank()
+                ? file.getMimeType()
+                : FALLBACK_MIME_TYPE;
+        MimeType mimeType = new MimeType(rawMime);
+        ItemId parentId = extractParentId(file.getParents());
+        Instant modifiedTime = toInstant(file.getModifiedTime());
+        boolean trashed = Boolean.TRUE.equals(file.getTrashed());
+        boolean starred = Boolean.TRUE.equals(file.getStarred());
+
+        if (mimeType.isFolder()) {
+            return new DriveFolder(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred);
+        }
+        if (mimeType.isGoogleWorkspace()) {
+            return new GoogleWorkspaceDoc(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred);
+        }
+
+        ByteSize size = file.getSize() != null && file.getSize() >= 0
+                ? ByteSize.ofBytes(file.getSize())
+                : ByteSize.unknown();
+        return new CloudFile(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, size, file.getMd5Checksum());
+    }
+
+    public static AccountProfile toAccountProfile(AccountId accountId, About about, Instant syncedAt) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(about, "about must not be null");
+        Objects.requireNonNull(syncedAt, "syncedAt must not be null");
+
+        User user = about.getUser();
+        String email = user != null && user.getEmailAddress() != null ? user.getEmailAddress() : "";
+        String displayName = user != null && user.getDisplayName() != null ? user.getDisplayName() : email;
+        String avatarUrl = user != null ? user.getPhotoLink() : null;
+
+        About.StorageQuota apiQuota = about.getStorageQuota();
+        ByteSize used = apiQuota != null && apiQuota.getUsage() != null && apiQuota.getUsage() >= 0
+                ? ByteSize.ofBytes(apiQuota.getUsage())
+                : ByteSize.unknown();
+        ByteSize limit = apiQuota != null && apiQuota.getLimit() != null && apiQuota.getLimit() >= 0
+                ? ByteSize.ofBytes(apiQuota.getLimit())
+                : ByteSize.unknown();
+
+        return new AccountProfile(accountId, email, displayName, avatarUrl, new StorageQuota(used, limit), syncedAt);
+    }
+
+    private static ItemId extractParentId(List<String> parents) {
+        if (parents == null || parents.isEmpty()) {
+            return ItemId.root();
+        }
+        String first = parents.getFirst();
+        if (first == null || first.isBlank()) {
+            return ItemId.root();
+        }
+        return new ItemId(first);
+    }
+
+    private static Instant toInstant(DateTime dateTime) {
+        if (dateTime == null) {
+            return Instant.EPOCH;
+        }
+        return Instant.ofEpochMilli(dateTime.getValue());
+    }
+}
