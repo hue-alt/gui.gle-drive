@@ -5,18 +5,21 @@ import com.example.google.GoogleDriveGateway;
 import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
+import com.example.ui.LucideIcon;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
+import javafx.scene.image.Image;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -26,9 +29,8 @@ import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
-import org.kordamp.ikonli.feather.Feather;
-import org.kordamp.ikonli.javafx.FontIcon;
 
+import java.io.InputStream;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -39,8 +41,8 @@ import java.util.concurrent.Executors;
 public class MainApp extends Application {
 
     private static final AccountId DEFAULT_ACCOUNT = new AccountId("default");
-    private static final DateTimeFormatter DATE_FORMATTER =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+            .withZone(ZoneId.systemDefault());
 
     private final GoogleAuthService authService = new GoogleAuthService();
     private final GoogleDriveGateway driveGateway = new GoogleDriveGateway(authService);
@@ -62,9 +64,16 @@ public class MainApp extends Application {
 
     @Override
     public void start(Stage stage) {
-        stage.setTitle("gui.gle-drive");
+        stage.setTitle("Gui.gle drive");
         stage.setMinWidth(800);
         stage.setMinHeight(500);
+
+        try (InputStream iconStream = MainApp.class.getResourceAsStream("/images/app-icon.png")) {
+            if (iconStream != null) {
+                stage.getIcons().add(new Image(iconStream));
+            }
+        } catch (Exception ignored) {
+        }
 
         BorderPane root = new BorderPane();
         root.setTop(createTopBar());
@@ -84,16 +93,20 @@ public class MainApp extends Application {
     }
 
     private HBox createTopBar() {
-        loginButton = new Button("Zaloguj się przez Google");
+        loginButton = new Button("Zaloguj się przez Google", LucideIcon.LOG_IN.create(16, Color.web("#0f172a")));
+        loginButton.setGraphicTextGap(8);
         loginButton.setOnAction(e -> loadFromGoogleDrive());
 
-        refreshButton = new Button("Odśwież");
+        refreshButton = new Button("Odśwież", LucideIcon.REFRESH_CW.create(15, Color.web("#0f172a")));
+        refreshButton.setGraphicTextGap(8);
         refreshButton.setDisable(true);
         refreshButton.setOnAction(e -> loadFromGoogleDrive());
 
-        logoutButton = new Button("Wyloguj");
-        logoutButton.setDisable(true);
+        logoutButton = new Button("Wyloguj", LucideIcon.LOG_OUT.create(15, Color.web("#0f172a")));
+        logoutButton.setGraphicTextGap(8);
         logoutButton.setOnAction(e -> logout());
+
+        setAuthenticated(false);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -135,7 +148,7 @@ public class MainApp extends Application {
     }
 
     private VBox createItemCard(DriveItem item) {
-        FontIcon icon = FontIcon.of(iconFor(item), 30, iconColorFor(item));
+        Node icon = iconFor(item).create(28, iconColorFor(item), 1.0);
 
         Label nameLabel = new Label(item.name());
         nameLabel.setWrapText(true);
@@ -163,21 +176,22 @@ public class MainApp extends Application {
         card.setOnMouseEntered(e -> card.setStyle(hoverStyle));
         card.setOnMouseExited(e -> card.setStyle(baseStyle));
 
-        Tooltip.install(card, new Tooltip(item.name() + "\n" + formatType(item) + sizeText + "\n" + formatDate(item.modifiedTime())));
+        Tooltip.install(card,
+                new Tooltip(item.name() + "\n" + formatType(item) + sizeText + "\n" + formatDate(item.modifiedTime())));
         return card;
     }
 
-    private Feather iconFor(DriveItem item) {
+    private LucideIcon iconFor(DriveItem item) {
         return switch (item.mimeType().category()) {
-            case FOLDER -> Feather.FOLDER;
-            case GOOGLE_DOC, TEXT, PDF -> Feather.FILE_TEXT;
-            case GOOGLE_SHEET -> Feather.GRID;
-            case GOOGLE_SLIDE -> Feather.MONITOR;
-            case IMAGE -> Feather.IMAGE;
-            case VIDEO -> Feather.VIDEO;
-            case AUDIO -> Feather.MUSIC;
-            case ARCHIVE -> Feather.ARCHIVE;
-            case OTHER -> Feather.FILE;
+            case FOLDER -> LucideIcon.FOLDER;
+            case GOOGLE_DOC, TEXT, PDF -> LucideIcon.FILE_TEXT;
+            case GOOGLE_SHEET -> LucideIcon.SHEET;
+            case GOOGLE_SLIDE -> LucideIcon.PRESENTATION;
+            case IMAGE -> LucideIcon.IMAGE;
+            case VIDEO -> LucideIcon.VIDEO;
+            case AUDIO -> LucideIcon.MUSIC;
+            case ARCHIVE -> LucideIcon.FILE_ARCHIVE;
+            case OTHER -> LucideIcon.FILE;
         };
     }
 
@@ -218,7 +232,8 @@ public class MainApp extends Application {
                     Platform.runLater(this::loadFromGoogleDrive);
                 }
             } catch (RuntimeException e) {
-                Platform.runLater(() -> statusLabel.setText("Nie znaleziono credentials.json lub błąd konfiguracji: " + e.getMessage()));
+                Platform.runLater(() -> statusLabel
+                        .setText("Nie znaleziono credentials.json lub błąd konfiguracji: " + e.getMessage()));
             }
         });
     }
@@ -233,16 +248,16 @@ public class MainApp extends Application {
                 Platform.runLater(() -> {
                     items.setAll(driveItems);
                     renderGrid();
-                    String userText = profile.displayName().isBlank() ? profile.email() : profile.displayName() + " (" + profile.email() + ")";
+                    String userText = profile.displayName().isBlank() ? profile.email()
+                            : profile.displayName() + " (" + profile.email() + ")";
                     accountLabel.setText(userText + "  •  " + profile.quota().summary());
-                    refreshButton.setDisable(false);
-                    logoutButton.setDisable(false);
-                    loginButton.setDisable(true);
+                    setAuthenticated(true);
                     setBusy(false, "Załadowano elementów: " + driveItems.size());
                 });
             } catch (RuntimeException e) {
                 Platform.runLater(() -> {
                     loginButton.setDisable(false);
+                    logoutButton.setDisable(false);
                     setBusy(false, "Błąd: " + e.getMessage());
                 });
             }
@@ -258,15 +273,25 @@ public class MainApp extends Application {
                     items.clear();
                     renderGrid();
                     accountLabel.setText("Nie zalogowano");
-                    loginButton.setDisable(false);
-                    refreshButton.setDisable(true);
-                    logoutButton.setDisable(true);
+                    setAuthenticated(false);
                     setBusy(false, "Usunięto lokalny token OAuth2.");
                 });
             } catch (RuntimeException e) {
                 Platform.runLater(() -> setBusy(false, "Błąd podczas wylogowywania: " + e.getMessage()));
             }
         });
+    }
+
+    private void setAuthenticated(boolean authenticated) {
+        loginButton.setVisible(!authenticated);
+        loginButton.setManaged(!authenticated);
+        loginButton.setDisable(authenticated);
+
+        logoutButton.setVisible(authenticated);
+        logoutButton.setManaged(authenticated);
+        logoutButton.setDisable(!authenticated);
+
+        refreshButton.setDisable(!authenticated);
     }
 
     private void setBusy(boolean busy, String message) {
@@ -276,6 +301,11 @@ public class MainApp extends Application {
             loginButton.setDisable(true);
             refreshButton.setDisable(true);
             logoutButton.setDisable(true);
+        } else {
+            boolean loggedIn = logoutButton.isVisible();
+            loginButton.setDisable(loggedIn);
+            refreshButton.setDisable(!loggedIn);
+            logoutButton.setDisable(!loggedIn);
         }
     }
 

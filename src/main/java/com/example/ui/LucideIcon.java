@@ -1,0 +1,114 @@
+package com.example.ui;
+
+import javafx.scene.Node;
+import javafx.scene.layout.Pane;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.SVGPath;
+import javafx.scene.shape.StrokeLineCap;
+import javafx.scene.shape.StrokeLineJoin;
+
+/**
+ * Vector Lucide icons (24x24 viewBox, stroke-based) rendered natively via
+ * JavaFX SVGPath.
+ * Source: https://lucide.dev (ISC License).
+ */
+public enum LucideIcon {
+        FOLDER(
+                        "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"),
+        FILE(
+                        "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
+                        "M14 2v4a2 2 0 0 0 2 2h4"),
+        FILE_TEXT(
+                        "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
+                        "M14 2v4a2 2 0 0 0 2 2h4",
+                        "M10 9H8",
+                        "M16 13H8",
+                        "M16 17H8"),
+        SHEET(
+                        "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5Z",
+                        "M3 9h18",
+                        "M3 15h18",
+                        "M9 9v12",
+                        "M15 9v12"),
+        PRESENTATION(
+                        "M2 3h20",
+                        "M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3",
+                        "m7 21 5-5 5 5"),
+        IMAGE(
+                        "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5Z",
+                        "M9 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+                        "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"),
+        VIDEO(
+                        "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5",
+                        "M2 8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8Z"),
+        MUSIC(
+                        "M9 18V5l12-2v13",
+                        "M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+                        "M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"),
+        FILE_ARCHIVE(
+                        "M10 12v-1",
+                        "M10 18v-2",
+                        "M10 7V6",
+                        "M14 2v4a2 2 0 0 0 2 2h4",
+                        "M15.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v16a2 2 0 0 0 .274 1.01",
+                        "M10 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"),
+        LOG_IN(
+                        "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4",
+                        "m10 17 5-5-5-5",
+                        "M15 12H3"),
+        REFRESH_CW(
+                        "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8",
+                        "M21 3v5h-5",
+                        "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16",
+                        "M8 16H3v5"),
+        LOG_OUT(
+                        "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4",
+                        "m16 17 5-5-5-5",
+                        "M21 12H9");
+
+        private static final double VIEWBOX = 24.0;
+        private static final double DEFAULT_STROKE_WIDTH = 1.0;
+
+        private final String[] paths;
+
+        LucideIcon(String... paths) {
+                this.paths = paths;
+        }
+
+        public Node create(double size, Color color) {
+                return create(size, color, DEFAULT_STROKE_WIDTH);
+        }
+
+        public Node create(double size, Color color, double strokeWidth) {
+                double scale = size / VIEWBOX;
+
+                Pane iconPane = new Pane();
+                iconPane.setPrefSize(VIEWBOX, VIEWBOX);
+                iconPane.setMinSize(VIEWBOX, VIEWBOX);
+                iconPane.setMaxSize(VIEWBOX, VIEWBOX);
+
+                for (String d : paths) {
+                        SVGPath svg = new SVGPath();
+                        svg.setContent(d);
+                        svg.setFill(Color.TRANSPARENT);
+                        svg.setStroke(color);
+                        svg.setStrokeWidth(strokeWidth);
+                        svg.setStrokeLineCap(StrokeLineCap.ROUND);
+                        svg.setStrokeLineJoin(StrokeLineJoin.ROUND);
+                        iconPane.getChildren().add(svg);
+                }
+
+                iconPane.setScaleX(scale);
+                iconPane.setScaleY(scale);
+
+                // Wrap in a fixed-size Pane so JavaFX layout reserves the scaled dimensions
+                // cleanly.
+                Pane wrapper = new Pane(iconPane);
+                wrapper.setPrefSize(size, size);
+                wrapper.setMinSize(size, size);
+                wrapper.setMaxSize(size, size);
+                iconPane.setLayoutX((size - VIEWBOX) / 2.0);
+                iconPane.setLayoutY((size - VIEWBOX) / 2.0);
+                return wrapper;
+        }
+}
