@@ -7,7 +7,6 @@ import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
 import javafx.application.Application;
 import javafx.application.Platform;
-import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
@@ -16,13 +15,19 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
-import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.TilePane;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import org.kordamp.ikonli.feather.Feather;
+import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -46,6 +51,8 @@ public class MainApp extends Application {
     });
 
     private final ObservableList<DriveItem> items = FXCollections.observableArrayList();
+    private TilePane gridPane;
+    private Label emptyLabel;
     private Label accountLabel;
     private Label statusLabel;
     private ProgressIndicator progressIndicator;
@@ -61,7 +68,7 @@ public class MainApp extends Application {
 
         BorderPane root = new BorderPane();
         root.setTop(createTopBar());
-        root.setCenter(createFilesTable());
+        root.setCenter(createFilesGrid());
         root.setBottom(createStatusBar());
 
         Scene scene = new Scene(root, 960, 600);
@@ -99,29 +106,95 @@ public class MainApp extends Application {
         return topBar;
     }
 
-    private TableView<DriveItem> createFilesTable() {
-        TableView<DriveItem> table = new TableView<>(items);
-        table.setPlaceholder(new Label("Zaloguj się przez Google, aby wyświetlić pliki z Dysku."));
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+    private StackPane createFilesGrid() {
+        gridPane = new TilePane();
+        gridPane.setHgap(12);
+        gridPane.setVgap(12);
+        gridPane.setPadding(new Insets(16));
+        gridPane.setPrefColumns(4);
+        gridPane.setAlignment(Pos.TOP_LEFT);
 
-        TableColumn<DriveItem, String> nameCol = new TableColumn<>("Nazwa");
-        nameCol.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().name()));
-        nameCol.setPrefWidth(380);
+        ScrollPane scrollPane = new ScrollPane(gridPane);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
 
-        TableColumn<DriveItem, String> typeCol = new TableColumn<>("Typ");
-        typeCol.setCellValueFactory(data -> new SimpleStringProperty(formatType(data.getValue())));
-        typeCol.setPrefWidth(150);
+        emptyLabel = new Label("Zaloguj się przez Google, aby wyświetlić pliki z Dysku.");
+        emptyLabel.setStyle("-fx-text-fill: #64748b; -fx-font-size: 13px;");
 
-        TableColumn<DriveItem, String> sizeCol = new TableColumn<>("Rozmiar");
-        sizeCol.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().displaySize().formatted()));
-        sizeCol.setPrefWidth(110);
+        StackPane container = new StackPane(scrollPane, emptyLabel);
+        return container;
+    }
 
-        TableColumn<DriveItem, String> modifiedCol = new TableColumn<>("Zmodyfikowano");
-        modifiedCol.setCellValueFactory(data -> new SimpleStringProperty(formatDate(data.getValue().modifiedTime())));
-        modifiedCol.setPrefWidth(160);
+    private void renderGrid() {
+        gridPane.getChildren().clear();
+        emptyLabel.setVisible(items.isEmpty());
+        for (DriveItem item : items) {
+            gridPane.getChildren().add(createItemCard(item));
+        }
+    }
 
-        table.getColumns().addAll(List.of(nameCol, typeCol, sizeCol, modifiedCol));
-        return table;
+    private VBox createItemCard(DriveItem item) {
+        FontIcon icon = FontIcon.of(iconFor(item), 30, iconColorFor(item));
+
+        Label nameLabel = new Label(item.name());
+        nameLabel.setWrapText(true);
+        nameLabel.setMaxHeight(38);
+        nameLabel.setStyle("-fx-font-weight: 600; -fx-font-size: 13px; -fx-text-fill: #0f172a;");
+
+        String sizeText = item.displaySize().isKnown() ? " • " + item.displaySize().formatted() : "";
+        Label metaLabel = new Label(formatType(item) + sizeText);
+        metaLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #475569;");
+
+        Label dateLabel = new Label(formatDate(item.modifiedTime()));
+        dateLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #94a3b8;");
+
+        VBox card = new VBox(8, icon, nameLabel, metaLabel, dateLabel);
+        card.setPrefWidth(185);
+        card.setMinWidth(185);
+        card.setMaxWidth(185);
+        card.setPrefHeight(135);
+        card.setPadding(new Insets(12));
+        card.setAlignment(Pos.TOP_LEFT);
+
+        String baseStyle = "-fx-background-color: #ffffff; -fx-border-color: #e2e8f0; -fx-border-radius: 10; -fx-background-radius: 10;";
+        String hoverStyle = "-fx-background-color: #f8fafc; -fx-border-color: #94a3b8; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
+        card.setStyle(baseStyle);
+        card.setOnMouseEntered(e -> card.setStyle(hoverStyle));
+        card.setOnMouseExited(e -> card.setStyle(baseStyle));
+
+        Tooltip.install(card, new Tooltip(item.name() + "\n" + formatType(item) + sizeText + "\n" + formatDate(item.modifiedTime())));
+        return card;
+    }
+
+    private Feather iconFor(DriveItem item) {
+        return switch (item.mimeType().category()) {
+            case FOLDER -> Feather.FOLDER;
+            case GOOGLE_DOC, TEXT, PDF -> Feather.FILE_TEXT;
+            case GOOGLE_SHEET -> Feather.GRID;
+            case GOOGLE_SLIDE -> Feather.MONITOR;
+            case IMAGE -> Feather.IMAGE;
+            case VIDEO -> Feather.VIDEO;
+            case AUDIO -> Feather.MUSIC;
+            case ARCHIVE -> Feather.ARCHIVE;
+            case OTHER -> Feather.FILE;
+        };
+    }
+
+    private Color iconColorFor(DriveItem item) {
+        return switch (item.mimeType().category()) {
+            case FOLDER -> Color.web("#2563eb");
+            case GOOGLE_DOC -> Color.web("#1d4ed8");
+            case GOOGLE_SHEET -> Color.web("#16a34a");
+            case GOOGLE_SLIDE -> Color.web("#ea580c");
+            case PDF -> Color.web("#dc2626");
+            case IMAGE -> Color.web("#9333ea");
+            case VIDEO -> Color.web("#e11d48");
+            case AUDIO -> Color.web("#0891b2");
+            case TEXT -> Color.web("#475569");
+            case ARCHIVE -> Color.web("#ca8a04");
+            case OTHER -> Color.web("#64748b");
+        };
     }
 
     private HBox createStatusBar() {
@@ -159,6 +232,7 @@ public class MainApp extends Application {
 
                 Platform.runLater(() -> {
                     items.setAll(driveItems);
+                    renderGrid();
                     String userText = profile.displayName().isBlank() ? profile.email() : profile.displayName() + " (" + profile.email() + ")";
                     accountLabel.setText(userText + "  •  " + profile.quota().summary());
                     refreshButton.setDisable(false);
@@ -182,6 +256,7 @@ public class MainApp extends Application {
                 authService.revokeLocalToken(DEFAULT_ACCOUNT);
                 Platform.runLater(() -> {
                     items.clear();
+                    renderGrid();
                     accountLabel.setText("Nie zalogowano");
                     loginButton.setDisable(false);
                     refreshButton.setDisable(true);
