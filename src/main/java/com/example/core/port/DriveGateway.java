@@ -1,5 +1,6 @@
 package com.example.core.port;
 
+import com.example.core.PageChanges;
 import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
@@ -13,4 +14,6 @@ public interface DriveGateway {
     DriveItem createFolder(AccountId accountId, ItemId parentId, String name);
     DriveItem rename(AccountId accountId, ItemId itemId, String newName);
     void moveToTrash(AccountId accountId, ItemId itemId);
+    String fetchStartPageToken(AccountId accountId);
+    PageChanges fetchChanges(AccountId accountId, String pageToken);
 }

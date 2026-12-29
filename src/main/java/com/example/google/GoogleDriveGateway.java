@@ -1,5 +1,7 @@
 package com.example.google;
 
+import com.example.core.PageChanges;
+import com.example.core.SyncChanges;
 import com.example.core.exception.DriveSyncException;
 import com.example.core.port.DriveGateway;
 import com.example.model.AccountId;
@@ -8,6 +10,8 @@ import com.example.model.DriveItem;
 import com.example.model.ItemId;
 import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.model.About;
+import com.google.api.services.drive.model.Change;
+import com.google.api.services.drive.model.ChangeList;
 import com.google.api.services.drive.model.File;
 import com.google.api.services.drive.model.FileList;
 
@@ -21,6 +25,7 @@ import java.util.function.Function;
 public class GoogleDriveGateway implements DriveGateway {
     private static final String FILE_FIELDS = "id,name,mimeType,parents,modifiedTime,trashed,starred,size,md5Checksum";
     private static final String LIST_FIELDS = "nextPageToken,files(" + FILE_FIELDS + ")";
+    private static final String CHANGES_FIELDS = "nextPageToken,newStartPageToken,changes(fileId,removed,file(" + FILE_FIELDS + "))";
     private static final String ABOUT_FIELDS = "user(emailAddress,displayName,photoLink),storageQuota(limit,usage)";
     private static final int PAGE_SIZE = 1000;
 
@@ -140,6 +145,47 @@ public class GoogleDriveGateway implements DriveGateway {
                     .execute();
         } catch (IOException e) {
             throw new DriveSyncException("Failed to move item " + itemId.value() + " to trash on Google Drive", e);
+        }
+    }
+
+    @Override
+    public String fetchStartPageToken(AccountId accountId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        try {
+            return drive.changes().getStartPageToken().setSupportsAllDrives(true).execute().getStartPageToken();
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to fetch start page token for account: " + accountId.value(), e);
+        }
+    }
+
+    @Override
+    public PageChanges fetchChanges(AccountId accountId, String pageToken) {
+        if (Objects.isNull(pageToken) || pageToken.isBlank()) {
+            throw new IllegalArgumentException("pageToken must not be null or blank");
+        }
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        List<DriveItem> upsertedItems = new ArrayList<>();
+        List<ItemId> removedItemIds = new ArrayList<>();
+        try {
+            ChangeList result = drive.changes().list(pageToken).setSpaces("drive").setPageSize(PAGE_SIZE).setIncludeRemoved(true).setSupportsAllDrives(true)
+                    .setIncludeItemsFromAllDrives(true).setFields(CHANGES_FIELDS).execute();
+            List<Change> changes = result.getChanges();
+            if (changes != null) {
+                for (Change change : changes) {
+                    if (Boolean.TRUE.equals(change.getRemoved()) || change.getFile() == null) {
+                        if (change.getFileId() != null && !change.getFileId().isBlank()) {
+                            removedItemIds.add(new ItemId(change.getFileId()));
+                        }
+                    } else {
+                        upsertedItems.add(GoogleDriveMapper.toDriveItem(accountId, change.getFile()));
+                    }
+                }
+            }
+            return new PageChanges(new SyncChanges(upsertedItems, removedItemIds), result.getNextPageToken(), result.getNewStartPageToken());
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to fetch Google Drive changes for account: " + accountId.value(), e);
         }
     }
 }
