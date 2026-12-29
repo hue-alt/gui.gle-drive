@@ -5,6 +5,7 @@ import com.example.core.DriveQuery;
 import com.example.core.SyncChanges;
 import com.example.core.exception.DriveException;
 import com.example.model.AccountId;
+import com.example.model.AccountProfile;
 import com.example.model.ByteSize;
 import com.example.model.CloudFile;
 import com.example.model.DriveFolder;
@@ -12,6 +13,7 @@ import com.example.model.DriveItem;
 import com.example.model.GoogleWorkspaceDoc;
 import com.example.model.ItemId;
 import com.example.model.MimeType;
+import com.example.model.StorageQuota;
 import com.example.repository.AbstractDriveRepository;
 
 import java.sql.Connection;
@@ -326,6 +328,110 @@ public class SqliteDriveRepository extends AbstractDriveRepository {
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new DriveException("Failed to clear items for account: " + accountId.value(), e);
+        }
+    }
+
+    public void saveAccountProfile(AccountProfile profile) {
+        String sql = """
+                INSERT INTO accounts (account_id, email, display_name, avatar_url, storage_used, storage_limit, last_synced_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(account_id) DO UPDATE SET
+                    email = excluded.email,
+                    display_name = excluded.display_name,
+                    avatar_url = excluded.avatar_url,
+                    storage_used = excluded.storage_used,
+                    storage_limit = excluded.storage_limit,
+                    last_synced_at = excluded.last_synced_at
+                """;
+        ByteSize storageUsed = null;
+        ByteSize storageLimit = null;
+        if (profile.quota() != null) {
+            storageUsed = profile.quota().used();
+            storageLimit = profile.quota().limit();
+        }
+        try (Connection connection = databaseManager.getConnection(); PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, profile.id().value());
+            ps.setString(2, profile.email());
+            ps.setString(3, profile.displayName());
+            ps.setString(4, profile.avatarUrl());
+            if (storageUsed != null && storageUsed.isKnown()) {
+                ps.setLong(5, storageUsed.bytes());
+            } else {
+                ps.setNull(5, Types.INTEGER);
+            }
+            if (storageLimit != null && storageLimit.isKnown()) {
+                ps.setLong(6, storageLimit.bytes());
+            } else {
+                ps.setNull(6, Types.INTEGER);
+            }
+            if (profile.lastSyncedAt() != null) {
+                ps.setString(7, profile.lastSyncedAt().toString());
+            } else {
+                ps.setNull(7, Types.VARCHAR);
+            }
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DriveException("Failed to save account profile for account: " + profile.id().value(), e);
+        }
+    }
+
+    public List<AccountProfile> findAllAccounts() {
+        String sql = "SELECT account_id, email, display_name, avatar_url, storage_used, storage_limit, last_synced_at FROM accounts ORDER BY account_id";
+        List<AccountProfile> accounts = new ArrayList<>();
+        try (Connection connection = databaseManager.getConnection();
+             PreparedStatement ps = connection.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                AccountId id = new AccountId(rs.getString("account_id"));
+                String email = rs.getString("email");
+                String displayName = rs.getString("display_name");
+                String avatarUrl = rs.getString("avatar_url");
+                long rawUsed = rs.getLong("storage_used");
+                ByteSize used;
+                if (rs.wasNull() || rawUsed < 0) {
+                    used = ByteSize.unknown();
+                } else {
+                    used = ByteSize.ofBytes(rawUsed);
+                }
+                long rawLimit = rs.getLong("storage_limit");
+                ByteSize limit;
+                if (rs.wasNull() || rawLimit < 0) {
+                    limit = ByteSize.unknown();
+                } else {
+                    limit = ByteSize.ofBytes(rawLimit);
+                }
+                String rawSyncedAt = rs.getString("last_synced_at");
+                Instant lastSyncedAt = null;
+                if (rawSyncedAt != null) {
+                    lastSyncedAt = Instant.parse(rawSyncedAt);
+                }
+                accounts.add(new AccountProfile(id, email, displayName, avatarUrl, new StorageQuota(used, limit), lastSyncedAt));
+            }
+            return accounts;
+        } catch (SQLException e) {
+            throw new DriveException("Failed to load saved accounts", e);
+        }
+    }
+
+    public void deleteAccount(AccountId accountId) {
+        String deleteItemsSql = "DELETE FROM drive_items WHERE account_id = ?";
+        String deleteAccountSql = "DELETE FROM accounts WHERE account_id = ?";
+        try (Connection connection = databaseManager.getConnection()) {
+            connection.setAutoCommit(false);
+            try (PreparedStatement itemsPs = connection.prepareStatement(deleteItemsSql); PreparedStatement accountPs = connection.prepareStatement(deleteAccountSql)) {
+                itemsPs.setString(1, accountId.value());
+                itemsPs.executeUpdate();
+                accountPs.setString(1, accountId.value());
+                accountPs.executeUpdate();
+                connection.commit();
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw new DriveException("Failed to delete account: " + accountId.value(), e);
         }
     }
 }

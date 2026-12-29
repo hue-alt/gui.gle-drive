@@ -9,8 +9,11 @@ import com.example.model.DriveItem;
 import com.example.storage.SqliteDriveRepository;
 import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 
 public class DiffSyncService {
     private final DriveGateway gateway;
@@ -61,5 +64,19 @@ public class DiffSyncService {
         } else {
             diffSync(accountId, savedToken.get());
         }
+    }
+
+    public CompletableFuture<Void> syncAll(List<AccountId> accounts, ExecutorService executor) {
+        List<CompletableFuture<Void>> futures = new ArrayList<>();
+        for (AccountId accountId : accounts) {
+            Runnable task = new Runnable() {
+                @Override
+                public void run() {
+                    syncChanges(accountId);
+                }
+            };
+            futures.add(CompletableFuture.runAsync(task, executor));
+        }
+        return CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
     }
 }
