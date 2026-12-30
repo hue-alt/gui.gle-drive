@@ -71,6 +71,9 @@ public class MainApp extends Application {
     private Button forwardButton;
     private Label emptyLabel;
     private Label accountLabel;
+    private VBox quotaBox;
+    private Label quotaLabel;
+    private Region quotaFill;
     private Label statusLabel;
     private ProgressIndicator progressIndicator;
     private Button loginButton;
@@ -108,31 +111,101 @@ public class MainApp extends Application {
         executor.shutdownNow();
     }
 
+    private static final double QUOTA_BAR_WIDTH = 120.0;
+
     private HBox createTopBar() {
-        loginButton = new Button("Zaloguj się przez Google", LucideIcon.LOG_IN.create(16, Color.web("#0f172a")));
+        loginButton = new Button("Zaloguj się przez Google", LucideIcon.LOG_IN.create(15, Color.WHITE, 1.8));
         loginButton.setGraphicTextGap(8);
+        styleModernButton(
+                loginButton,
+                "-fx-background-color: #2563eb; -fx-text-fill: #ffffff; -fx-font-size: 13px; -fx-font-weight: 600; -fx-padding: 8 14 8 14; -fx-background-radius: 8; -fx-cursor: hand;",
+                "-fx-background-color: #1d4ed8; -fx-text-fill: #ffffff; -fx-font-size: 13px; -fx-font-weight: 600; -fx-padding: 8 14 8 14; -fx-background-radius: 8; -fx-cursor: hand;");
         loginButton.setOnAction(e -> loadFromGoogleDrive());
 
-        refreshButton = new Button("Odśwież", LucideIcon.REFRESH_CW.create(15, Color.web("#0f172a")));
-        refreshButton.setGraphicTextGap(8);
+        refreshButton = new Button("Odśwież", LucideIcon.REFRESH_CW.create(14, Color.web("#334155"), 1.7));
+        refreshButton.setGraphicTextGap(7);
         refreshButton.setDisable(true);
+        styleModernButton(
+                refreshButton,
+                "-fx-background-color: #ffffff; -fx-text-fill: #1e293b; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-font-size: 13px; -fx-font-weight: 600; -fx-padding: 7 14 7 14; -fx-background-radius: 8; -fx-border-radius: 8; -fx-cursor: hand;",
+                "-fx-background-color: #f1f5f9; -fx-text-fill: #0f172a; -fx-border-color: #94a3b8; -fx-border-width: 1; -fx-font-size: 13px; -fx-font-weight: 600; -fx-padding: 7 14 7 14; -fx-background-radius: 8; -fx-border-radius: 8; -fx-cursor: hand;");
         refreshButton.setOnAction(e -> loadFromGoogleDrive());
 
-        logoutButton = new Button("Wyloguj", LucideIcon.LOG_OUT.create(15, Color.web("#0f172a")));
-        logoutButton.setGraphicTextGap(8);
+        logoutButton = new Button("Wyloguj", LucideIcon.LOG_OUT.create(14, Color.web("#dc2626"), 1.7));
+        logoutButton.setGraphicTextGap(7);
+        styleModernButton(
+                logoutButton,
+                "-fx-background-color: #ffffff; -fx-text-fill: #dc2626; -fx-border-color: #fecaca; -fx-border-width: 1; -fx-font-size: 13px; -fx-font-weight: 600; -fx-padding: 7 14 7 14; -fx-background-radius: 8; -fx-border-radius: 8; -fx-cursor: hand;",
+                "-fx-background-color: #fef2f2; -fx-text-fill: #b91c1c; -fx-border-color: #f87171; -fx-border-width: 1; -fx-font-size: 13px; -fx-font-weight: 600; -fx-padding: 7 14 7 14; -fx-background-radius: 8; -fx-border-radius: 8; -fx-cursor: hand;");
         logoutButton.setOnAction(e -> logout());
-
-        setAuthenticated(false);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         accountLabel = new Label("Nie zalogowano");
+        accountLabel.setStyle("-fx-font-size: 12.5px; -fx-font-weight: 600; -fx-text-fill: #0f172a;");
 
-        HBox topBar = new HBox(10, loginButton, refreshButton, logoutButton, spacer, accountLabel);
+        quotaLabel = new Label("");
+        quotaLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #64748b;");
+
+        quotaFill = new Region();
+        quotaFill.setMinHeight(6);
+        quotaFill.setPrefHeight(6);
+        quotaFill.setMaxHeight(6);
+        quotaFill.setPrefWidth(0);
+        quotaFill.setMaxWidth(QUOTA_BAR_WIDTH);
+        quotaFill.setStyle("-fx-background-color: #2563eb; -fx-background-radius: 999;");
+
+        StackPane quotaTrack = new StackPane(quotaFill);
+        quotaTrack.setAlignment(Pos.CENTER_LEFT);
+        quotaTrack.setMinWidth(QUOTA_BAR_WIDTH);
+        quotaTrack.setPrefWidth(QUOTA_BAR_WIDTH);
+        quotaTrack.setMaxWidth(QUOTA_BAR_WIDTH);
+        quotaTrack.setMinHeight(6);
+        quotaTrack.setPrefHeight(6);
+        quotaTrack.setMaxHeight(6);
+        quotaTrack.setStyle("-fx-background-color: #e2e8f0; -fx-background-radius: 999;");
+
+        quotaBox = new VBox(3, quotaLabel, quotaTrack);
+        quotaBox.setAlignment(Pos.CENTER_RIGHT);
+
+        VBox accountBox = new VBox(2, accountLabel, quotaBox);
+        accountBox.setAlignment(Pos.CENTER_RIGHT);
+
+        setAuthenticated(false);
+
+        HBox topBar = new HBox(8, loginButton, refreshButton, logoutButton, spacer, accountBox);
         topBar.setAlignment(Pos.CENTER_LEFT);
         topBar.setPadding(new Insets(12, 16, 12, 16));
+        topBar.setStyle(
+                "-fx-background-color: #ffffff; -fx-border-color: transparent transparent #e2e8f0 transparent; -fx-border-width: 0 0 1 0;");
         return topBar;
+    }
+
+    private void styleModernButton(Button button, String baseStyle, String hoverStyle) {
+        button.setFocusTraversable(false);
+        button.setStyle(baseStyle);
+        button.setOnMouseEntered(e -> {
+            if (!button.isDisabled()) {
+                button.setStyle(hoverStyle);
+            }
+        });
+        button.setOnMouseExited(e -> button.setStyle(baseStyle));
+    }
+
+    private void updateQuotaDisplay(AccountProfile profile) {
+        double ratio = Math.max(0.0, Math.min(1.0, profile.quota().usageRatio()));
+        int usedPercent = (int) Math.round(ratio * 100.0);
+
+        quotaLabel
+                .setText(profile.quota().summary() + "  (" + usedPercent + "%)");
+        double fillWidth = ratio <= 0 ? 0 : Math.max(6.0, QUOTA_BAR_WIDTH * ratio);
+        quotaFill.setMinWidth(fillWidth);
+        quotaFill.setPrefWidth(fillWidth);
+        quotaFill.setMaxWidth(fillWidth);
+
+        String fillColor = ratio >= 0.9 ? "#ef4444" : (ratio >= 0.7 ? "#f59e0b" : "#2563eb");
+        quotaFill.setStyle("-fx-background-color: " + fillColor + "; -fx-background-radius: 999;");
     }
 
     private VBox createCenterArea() {
@@ -146,13 +219,15 @@ public class MainApp extends Application {
         backButton = new Button("", LucideIcon.ARROW_LEFT.create(15, Color.web("#334155"), 1.6));
         backButton.setTooltip(new Tooltip("Wstecz"));
         backButton.setDisable(true);
-        backButton.setStyle("-fx-background-color: transparent; -fx-cursor: hand; -fx-padding: 5 7 5 7; -fx-background-radius: 6;");
+        backButton.setStyle(
+                "-fx-background-color: transparent; -fx-cursor: hand; -fx-padding: 5 7 5 7; -fx-background-radius: 6;");
         backButton.setOnAction(e -> navigateBack());
 
         forwardButton = new Button("", LucideIcon.ARROW_RIGHT.create(15, Color.web("#334155"), 1.6));
         forwardButton.setTooltip(new Tooltip("Dalej"));
         forwardButton.setDisable(true);
-        forwardButton.setStyle("-fx-background-color: transparent; -fx-cursor: hand; -fx-padding: 5 7 5 7; -fx-background-radius: 6;");
+        forwardButton.setStyle(
+                "-fx-background-color: transparent; -fx-cursor: hand; -fx-padding: 5 7 5 7; -fx-background-radius: 6;");
         forwardButton.setOnAction(e -> navigateForward());
 
         breadcrumbBox = new HBox(4);
@@ -169,7 +244,8 @@ public class MainApp extends Application {
         HBox pathBar = new HBox(6, backButton, forwardButton, pathScroll);
         pathBar.setAlignment(Pos.CENTER_LEFT);
         pathBar.setPadding(new Insets(6, 16, 8, 16));
-        pathBar.setStyle("-fx-border-color: transparent transparent #e2e8f0 transparent; -fx-border-width: 0 0 1 0; -fx-background-color: #f8fafc;");
+        pathBar.setStyle(
+                "-fx-border-color: transparent transparent #e2e8f0 transparent; -fx-border-width: 0 0 1 0; -fx-background-color: #f8fafc;");
 
         renderBreadcrumbs();
         return pathBar;
@@ -180,7 +256,8 @@ public class MainApp extends Application {
         ItemId currentId = session.getCurrentFolderId();
         boolean atRoot = currentId.equals(ItemId.root());
 
-        Button rootButton = createBreadcrumbButton("Mój dysk", LucideIcon.HOME.create(14, Color.web("#475569"), 1.6), atRoot);
+        Button rootButton = createBreadcrumbButton("Mój dysk", LucideIcon.HOME.create(14, Color.web("#475569"), 1.6),
+                atRoot);
         rootButton.setOnAction(e -> enterFolder(ItemId.root()));
         breadcrumbBox.getChildren().add(rootButton);
 
@@ -212,7 +289,8 @@ public class MainApp extends Application {
         button.setGraphicTextGap(6);
         button.setFocusTraversable(false);
         if (isCurrent) {
-            button.setStyle("-fx-background-color: transparent; -fx-text-fill: #0f172a; -fx-font-weight: 700; -fx-font-size: 13px; -fx-padding: 4 8 4 8;");
+            button.setStyle(
+                    "-fx-background-color: transparent; -fx-text-fill: #0f172a; -fx-font-weight: 700; -fx-font-size: 13px; -fx-padding: 4 8 4 8;");
             button.setDisable(false);
         } else {
             String base = "-fx-background-color: transparent; -fx-text-fill: #475569; -fx-font-weight: 500; -fx-font-size: 13px; -fx-padding: 4 8 4 8; -fx-background-radius: 6; -fx-cursor: hand;";
@@ -359,7 +437,8 @@ public class MainApp extends Application {
         }
 
         Tooltip.install(card,
-                new Tooltip(item.name() + "\n" + formatType(item) + sizeText + "\n" + formatDate(item.modifiedTime()) + hint));
+                new Tooltip(item.name() + "\n" + formatType(item) + sizeText + "\n" + formatDate(item.modifiedTime())
+                        + hint));
         return card;
     }
 
@@ -444,9 +523,11 @@ public class MainApp extends Application {
                     refreshCurrentView();
                     String userText = profile.displayName().isBlank() ? profile.email()
                             : profile.displayName() + " (" + profile.email() + ")";
-                    accountLabel.setText(userText + "  •  " + profile.quota().summary());
+                    accountLabel.setText(userText);
+                    updateQuotaDisplay(profile);
                     setAuthenticated(true);
-                    setBusy(false, "Załadowano " + driveItems.size() + " elementów (w tym folderze: " + items.size() + ")");
+                    setBusy(false,
+                            "Załadowano " + driveItems.size() + " elementów (w tym folderze: " + items.size() + ")");
                 });
             } catch (RuntimeException e) {
                 Platform.runLater(() -> {
@@ -491,6 +572,11 @@ public class MainApp extends Application {
         logoutButton.setDisable(!authenticated);
 
         refreshButton.setDisable(!authenticated);
+
+        if (quotaBox != null) {
+            quotaBox.setVisible(authenticated);
+            quotaBox.setManaged(authenticated);
+        }
     }
 
     private void setBusy(boolean busy, String message) {
