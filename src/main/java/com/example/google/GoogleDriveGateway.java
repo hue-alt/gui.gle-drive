@@ -8,6 +8,7 @@ import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
+import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.model.About;
 import com.google.api.services.drive.model.Change;
@@ -129,6 +130,77 @@ public class GoogleDriveGateway implements DriveGateway {
         } catch (IOException e) {
             throw new DriveSyncException("Failed to rename item " + itemId.value() + " on Google Drive", e);
         }
+    }
+
+    @Override
+    public DriveItem move(AccountId accountId, ItemId itemId, ItemId previousParentId, ItemId targetParentId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Objects.requireNonNull(targetParentId, "targetParentId must not be null");
+        if (itemId.equals(targetParentId)) {
+            throw new IllegalArgumentException("Cannot move item into itself: " + itemId.value());
+        }
+        Drive drive = clientProvider.apply(accountId);
+        try {
+            if (previousParentId != null) {
+                if (previousParentId.equals(targetParentId)) {
+                    File current = drive.files()
+                            .get(itemId.value())
+                            .setSupportsAllDrives(true)
+                            .setFields(FILE_FIELDS)
+                            .execute();
+                    return GoogleDriveMapper.toDriveItem(accountId, current);
+                }
+                try {
+                    return executeMoveUpdate(drive, accountId, itemId, previousParentId.value(), targetParentId.value());
+                } catch (GoogleJsonResponseException e) {
+                    if (e.getStatusCode() != 400 && e.getStatusCode() != 404) {
+                        throw e;
+                    }
+                    // Cached previousParentId may be stale; re-fetch current parents and retry once.
+                }
+            }
+            String removeParents = fetchParentsCsv(drive, itemId, targetParentId.value());
+            return executeMoveUpdate(drive, accountId, itemId, removeParents, targetParentId.value());
+        } catch (IOException e) {
+            throw new DriveSyncException(
+                    "Failed to move item " + itemId.value() + " to folder " + targetParentId.value() + " on Google Drive",
+                    e);
+        }
+    }
+
+    private DriveItem executeMoveUpdate(
+            Drive drive,
+            AccountId accountId,
+            ItemId itemId,
+            String removeParents,
+            String addParent) throws IOException {
+        Drive.Files.Update update = drive.files()
+                .update(itemId.value(), new File())
+                .setAddParents(addParent)
+                .setSupportsAllDrives(true)
+                .setFields(FILE_FIELDS);
+        if (removeParents != null && !removeParents.isBlank()) {
+            update.setRemoveParents(removeParents);
+        }
+        File updated = update.execute();
+        return GoogleDriveMapper.toDriveItem(accountId, updated);
+    }
+
+    private String fetchParentsCsv(Drive drive, ItemId itemId, String targetParentValue) throws IOException {
+        File existing = drive.files()
+                .get(itemId.value())
+                .setSupportsAllDrives(true)
+                .setFields("parents")
+                .execute();
+        List<String> parents = existing.getParents();
+        if (parents == null || parents.isEmpty()) {
+            return null;
+        }
+        List<String> toRemove = parents.stream()
+                .filter(p -> p != null && !p.isBlank() && !p.equals(targetParentValue))
+                .toList();
+        return toRemove.isEmpty() ? null : String.join(",", toRemove);
     }
 
     @Override
