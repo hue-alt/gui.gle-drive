@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -159,5 +160,38 @@ public final class DriveHierarchy {
                     d.id(), d.accountId(), d.name(), d.mimeType(), newParentId,
                     d.modifiedTime(), d.trashed(), d.starred());
         };
+    }
+
+    public static String suggestCopyName(
+            String originalName,
+            ItemId targetFolderId,
+            Map<ItemId, DriveItem> allItemsById,
+            Set<ItemId> knownFolderIds,
+            boolean alwaysAppendCopySuffix) {
+        Set<String> existingNames = new HashSet<>();
+        for (DriveItem item : allItemsById.values()) {
+            if (isInFolder(item, targetFolderId, knownFolderIds)) {
+                existingNames.add(item.name().toLowerCase(Locale.ROOT));
+            }
+        }
+        if (!alwaysAppendCopySuffix && !existingNames.contains(originalName.toLowerCase(Locale.ROOT))) {
+            return originalName;
+        }
+        int dotIndex = originalName.lastIndexOf('.');
+        String baseName = dotIndex > 0 ? originalName.substring(0, dotIndex) : originalName;
+        String extension = dotIndex > 0 ? originalName.substring(dotIndex) : "";
+
+        String firstCandidate = baseName + " (kopia)" + extension;
+        if (!existingNames.contains(firstCandidate.toLowerCase(Locale.ROOT))) {
+            return firstCandidate;
+        }
+        int counter = 2;
+        while (true) {
+            String candidate = baseName + " (kopia " + counter + ")" + extension;
+            if (!existingNames.contains(candidate.toLowerCase(Locale.ROOT))) {
+                return candidate;
+            }
+            counter++;
+        }
     }
 }

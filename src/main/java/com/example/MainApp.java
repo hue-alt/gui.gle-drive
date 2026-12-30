@@ -43,6 +43,14 @@ public class MainApp extends Application {
 
     private static final AccountId DEFAULT_ACCOUNT = new AccountId("default");
 
+    private enum ClipboardMode {
+        CUT,
+        COPY
+    }
+
+    private record ClipboardEntry(ItemId itemId, ClipboardMode mode) {
+    }
+
     private final GoogleAuthService authService = new GoogleAuthService();
     private final GoogleDriveGateway driveGateway = new GoogleDriveGateway(authService);
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
@@ -55,7 +63,7 @@ public class MainApp extends Application {
     private final Set<ItemId> folderIds = new HashSet<>();
     private final Set<ItemId> inFlightMoves = new HashSet<>();
     private DriveSession session = new DriveSession(DEFAULT_ACCOUNT);
-    private ItemId cutItemId = null;
+    private ClipboardEntry clipboard = null;
     private boolean isLoggedIn = false;
     private boolean isBusy = false;
 
@@ -85,6 +93,7 @@ public class MainApp extends Application {
                 this::navigateForward,
                 this::enterFolder,
                 this::promptCreateFolder,
+                () -> duplicateItem(gridView.getSelectedItem()),
                 () -> promptMove(gridView.getSelectedItem()),
                 () -> promptRename(gridView.getSelectedItem()),
                 () -> promptMoveToTrash(gridView.getSelectedItem()),
@@ -94,8 +103,10 @@ public class MainApp extends Application {
                 this::enterFolder,
                 this::promptCreateFolder,
                 this::promptMove,
+                this::copyItemToClipboard,
+                this::duplicateItem,
                 this::cutItem,
-                this::pasteCutItemIntoCurrentFolder,
+                this::pasteClipboardIntoCurrentFolder,
                 this::canPasteIntoCurrentFolder,
                 this::promptRename,
                 this::promptMoveToTrash,
@@ -163,6 +174,22 @@ public class MainApp extends Application {
                 }
                 return;
             }
+            if (event.getCode() == KeyCode.C && isLoggedIn && !isBusy) {
+                DriveItem selected = gridView.getSelectedItem();
+                if (selected != null) {
+                    copyItemToClipboard(selected);
+                    event.consume();
+                }
+                return;
+            }
+            if (event.getCode() == KeyCode.D && isLoggedIn && !isBusy) {
+                DriveItem selected = gridView.getSelectedItem();
+                if (selected != null) {
+                    duplicateItem(selected);
+                    event.consume();
+                }
+                return;
+            }
             if (event.getCode() == KeyCode.X && isLoggedIn && !isBusy) {
                 DriveItem selected = gridView.getSelectedItem();
                 if (selected != null) {
@@ -173,7 +200,7 @@ public class MainApp extends Application {
             }
             if (event.getCode() == KeyCode.V && isLoggedIn && !isBusy) {
                 if (canPasteIntoCurrentFolder()) {
-                    pasteCutItemIntoCurrentFolder();
+                    pasteClipboardIntoCurrentFolder();
                     event.consume();
                 }
                 return;
@@ -182,9 +209,10 @@ public class MainApp extends Application {
 
         switch (event.getCode()) {
             case ESCAPE -> {
-                if (cutItemId != null) {
-                    clearCutClipboard();
-                    statusBarView.setStatus("Anulowano wycinanie.");
+                if (clipboard != null) {
+                    ClipboardMode mode = clipboard.mode();
+                    clearClipboard();
+                    statusBarView.setStatus(mode == ClipboardMode.CUT ? "Anulowano wycinanie." : "Anulowano kopiowanie.");
                     event.consume();
                 } else if (isLoggedIn && session.canGoBack()) {
                     navigateBack();
@@ -298,34 +326,101 @@ public class MainApp extends Application {
                 .ifPresent(targetFolderId -> moveItem(item.id(), targetFolderId));
     }
 
+    private void copyItemToClipboard(DriveItem item) {
+        if (!isLoggedIn || isBusy || item == null) {
+            return;
+        }
+        if (item.isNavigable()) {
+            statusBarView.setStatus("Kopiowanie folderów nie jest obsługiwane — użyj Wytnij (Ctrl+X).");
+            return;
+        }
+        clipboard = new ClipboardEntry(item.id(), ClipboardMode.COPY);
+        gridView.setCutItemId(null);
+        statusBarView.setStatus(
+                "Skopiowano \"" + item.name() + "\" — przejdź do folderu docelowego i naciśnij Ctrl+V (Esc anuluje)");
+    }
+
+    private void duplicateItem(DriveItem item) {
+        if (!isLoggedIn || isBusy || item == null) {
+            return;
+        }
+        if (item.isNavigable()) {
+            statusBarView.setStatus("Duplikowanie folderów nie jest obsługiwane.");
+            return;
+        }
+        copyItem(item.id(), session.getCurrentFolderId(), true);
+    }
+
     private void cutItem(DriveItem item) {
         if (!isLoggedIn || isBusy || item == null) {
             return;
         }
-        cutItemId = item.id();
-        gridView.setCutItemId(cutItemId);
+        clipboard = new ClipboardEntry(item.id(), ClipboardMode.CUT);
+        gridView.setCutItemId(item.id());
         statusBarView.setStatus(
                 "Wycięto \"" + item.name() + "\" — przejdź do folderu docelowego i naciśnij Ctrl+V (Esc anuluje)");
     }
 
     private boolean canPasteIntoCurrentFolder() {
-        return cutItemId != null && canMoveById(cutItemId, session.getCurrentFolderId());
+        if (clipboard == null || !isLoggedIn || isBusy) {
+            return false;
+        }
+        if (clipboard.mode() == ClipboardMode.CUT) {
+            return canMoveById(clipboard.itemId(), session.getCurrentFolderId());
+        }
+        DriveItem source = allItemsById.get(clipboard.itemId());
+        return source != null && !source.isNavigable() && !source.trashed();
     }
 
-    private void pasteCutItemIntoCurrentFolder() {
-        if (!canPasteIntoCurrentFolder()) {
+    private void pasteClipboardIntoCurrentFolder() {
+        if (!canPasteIntoCurrentFolder() || clipboard == null) {
             return;
         }
-        ItemId itemToMove = cutItemId;
-        clearCutClipboard();
-        moveItem(itemToMove, session.getCurrentFolderId());
+        ClipboardEntry entry = clipboard;
+        if (entry.mode() == ClipboardMode.CUT) {
+            clearClipboard();
+            moveItem(entry.itemId(), session.getCurrentFolderId());
+        } else {
+            copyItem(entry.itemId(), session.getCurrentFolderId(), false);
+        }
     }
 
-    private void clearCutClipboard() {
-        cutItemId = null;
+    private void clearClipboard() {
+        clipboard = null;
         if (gridView != null) {
             gridView.setCutItemId(null);
         }
+    }
+
+    private void copyItem(ItemId itemId, ItemId targetFolderId, boolean alwaysAppendCopySuffix) {
+        DriveItem source = allItemsById.get(itemId);
+        if (!isLoggedIn || isBusy || source == null || source.isNavigable() || source.trashed()) {
+            return;
+        }
+        String copyName = DriveHierarchy.suggestCopyName(
+                source.name(), targetFolderId, allItemsById, folderIds, alwaysAppendCopySuffix);
+        String targetName = DriveHierarchy.folderDisplayName(targetFolderId, allItemsById);
+        boolean isDuplicate = DriveHierarchy.effectiveParentId(source, folderIds).equals(targetFolderId);
+
+        setBusy(true, (isDuplicate ? "Duplikowanie \"" : "Kopiowanie \"") + source.name() + "\"...");
+        executor.submit(() -> {
+            try {
+                DriveItem copied = driveGateway.copy(DEFAULT_ACCOUNT, itemId, targetFolderId, copyName);
+                Platform.runLater(() -> {
+                    allItemsById.put(copied.id(), copied);
+                    refreshCurrentView();
+                    if (DriveHierarchy.isInFolder(copied, session.getCurrentFolderId(), folderIds)) {
+                        gridView.selectItemById(copied.id());
+                    }
+                    String message = isDuplicate
+                            ? "Utworzono kopię: \"" + copied.name() + "\""
+                            : "Skopiowano \"" + copied.name() + "\" do \"" + targetName + "\"";
+                    setBusy(false, message);
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> setBusy(false, "Błąd podczas kopiowania pliku: " + e.getMessage()));
+            }
+        });
     }
 
     private void moveItem(ItemId itemId, ItemId targetFolderId) {
@@ -334,8 +429,8 @@ public class MainApp extends Application {
             return;
         }
 
-        if (itemId.equals(cutItemId)) {
-            clearCutClipboard();
+        if (clipboard != null && clipboard.mode() == ClipboardMode.CUT && itemId.equals(clipboard.itemId())) {
+            clearClipboard();
         }
 
         ItemId previousParentId = original.parentId();
@@ -443,8 +538,8 @@ public class MainApp extends Application {
             try {
                 driveGateway.moveToTrash(DEFAULT_ACCOUNT, item.id());
                 Platform.runLater(() -> {
-                    if (item.id().equals(cutItemId)) {
-                        clearCutClipboard();
+                    if (clipboard != null && item.id().equals(clipboard.itemId())) {
+                        clearClipboard();
                     }
                     allItemsById.remove(item.id());
                     folderIds.remove(item.id());
@@ -481,7 +576,7 @@ public class MainApp extends Application {
                     allItemsById.clear();
                     folderIds.clear();
                     inFlightMoves.clear();
-                    clearCutClipboard();
+                    clearClipboard();
                     for (DriveItem item : driveItems) {
                         allItemsById.put(item.id(), item);
                         if (item.isNavigable() && !item.trashed()) {
@@ -522,7 +617,7 @@ public class MainApp extends Application {
                     allItemsById.clear();
                     folderIds.clear();
                     inFlightMoves.clear();
-                    clearCutClipboard();
+                    clearClipboard();
                     session = new DriveSession(DEFAULT_ACCOUNT);
                     isLoggedIn = false;
                     renderBreadcrumbs();
@@ -539,7 +634,10 @@ public class MainApp extends Application {
     }
 
     private void updateActionButtonsState() {
-        pathBarView.updateActionButtonsState(isLoggedIn, isLoggedIn && gridView.hasSelection(), isBusy);
+        DriveItem selected = isLoggedIn ? gridView.getSelectedItem() : null;
+        boolean hasSelection = selected != null;
+        boolean canDuplicate = hasSelection && !selected.isNavigable() && !selected.trashed();
+        pathBarView.updateActionButtonsState(isLoggedIn, hasSelection, canDuplicate, isBusy);
     }
 
     private void setBusy(boolean busy, String message) {

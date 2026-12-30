@@ -204,6 +204,30 @@ public class GoogleDriveGateway implements DriveGateway {
     }
 
     @Override
+    public DriveItem copy(AccountId accountId, ItemId itemId, ItemId targetParentId, String newName) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        File metadata = new File();
+        if (newName != null && !newName.isBlank()) {
+            metadata.setName(newName);
+        }
+        if (targetParentId != null) {
+            metadata.setParents(List.of(targetParentId.value()));
+        }
+        try {
+            File copied = drive.files()
+                    .copy(itemId.value(), metadata)
+                    .setSupportsAllDrives(true)
+                    .setFields(FILE_FIELDS)
+                    .execute();
+            return GoogleDriveMapper.toDriveItem(accountId, copied);
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to copy item " + itemId.value() + " on Google Drive", e);
+        }
+    }
+
+    @Override
     public void moveToTrash(AccountId accountId, ItemId itemId) {
         Objects.requireNonNull(accountId, "accountId must not be null");
         Objects.requireNonNull(itemId, "itemId must not be null");

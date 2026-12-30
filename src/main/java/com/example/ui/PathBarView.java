@@ -26,6 +26,7 @@ public final class PathBarView {
     private final Button forwardButton;
     private final HBox breadcrumbBox;
     private final Button newFolderButton;
+    private final Button duplicateButton;
     private final Button moveButton;
     private final Button renameButton;
     private final Button trashButton;
@@ -38,6 +39,7 @@ public final class PathBarView {
             Runnable onForward,
             Consumer<ItemId> onEnterFolder,
             Runnable onNewFolder,
+            Runnable onDuplicate,
             Runnable onMove,
             Runnable onRename,
             Runnable onMoveToTrash,
@@ -90,6 +92,15 @@ public final class PathBarView {
                 "-fx-background-color: #eff6ff; -fx-text-fill: #1d4ed8; -fx-border-color: #93c5fd; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
         moveButton.setOnAction(e -> onMove.run());
 
+        duplicateButton = new Button("Duplikuj", LucideIcon.COPY.create(14, Color.web("#334155"), 1.7));
+        duplicateButton.setGraphicTextGap(6);
+        duplicateButton.setTooltip(new Tooltip("Utwórz kopię zaznaczonego pliku w bieżącym folderze (Ctrl+D)"));
+        UiStyles.styleModernButton(
+                duplicateButton,
+                "-fx-background-color: #ffffff; -fx-text-fill: #1e293b; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;",
+                "-fx-background-color: #eff6ff; -fx-text-fill: #1d4ed8; -fx-border-color: #93c5fd; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
+        duplicateButton.setOnAction(e -> onDuplicate.run());
+
         renameButton = new Button("Zmień nazwę", LucideIcon.PENCIL.create(14, Color.web("#334155"), 1.7));
         renameButton.setGraphicTextGap(6);
         renameButton.setTooltip(new Tooltip("Zmień nazwę zaznaczonego elementu"));
@@ -108,7 +119,7 @@ public final class PathBarView {
                 "-fx-background-color: #fef2f2; -fx-text-fill: #b91c1c; -fx-border-color: #f87171; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
         trashButton.setOnAction(e -> onMoveToTrash.run());
 
-        HBox actionsBar = new HBox(6, newFolderButton, moveButton, renameButton, trashButton);
+        HBox actionsBar = new HBox(6, newFolderButton, duplicateButton, moveButton, renameButton, trashButton);
         actionsBar.setAlignment(Pos.CENTER_RIGHT);
 
         root = new HBox(6, backButton, forwardButton, pathScroll, actionsBar);
@@ -152,8 +163,9 @@ public final class PathBarView {
         forwardButton.setDisable(!canGoForward);
     }
 
-    public void updateActionButtonsState(boolean isLoggedIn, boolean hasSelection, boolean isBusy) {
+    public void updateActionButtonsState(boolean isLoggedIn, boolean hasSelection, boolean canDuplicate, boolean isBusy) {
         newFolderButton.setDisable(!isLoggedIn || isBusy);
+        duplicateButton.setDisable(!canDuplicate || isBusy);
         moveButton.setDisable(!hasSelection || isBusy);
         renameButton.setDisable(!hasSelection || isBusy);
         trashButton.setDisable(!hasSelection || isBusy);
