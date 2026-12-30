@@ -49,6 +49,8 @@ public final class DriveGridView {
     private final Consumer<ItemId> onEnterFolder;
     private final Runnable onNewFolder;
     private final Consumer<DriveItem> onMove;
+    private final Consumer<DriveItem> onCopy;
+    private final Consumer<DriveItem> onDuplicate;
     private final Consumer<DriveItem> onCut;
     private final Runnable onPasteHere;
     private final BooleanSupplier canPasteHere;
@@ -66,6 +68,8 @@ public final class DriveGridView {
             Consumer<ItemId> onEnterFolder,
             Runnable onNewFolder,
             Consumer<DriveItem> onMove,
+            Consumer<DriveItem> onCopy,
+            Consumer<DriveItem> onDuplicate,
             Consumer<DriveItem> onCut,
             Runnable onPasteHere,
             BooleanSupplier canPasteHere,
@@ -78,6 +82,8 @@ public final class DriveGridView {
         this.onEnterFolder = onEnterFolder;
         this.onNewFolder = onNewFolder;
         this.onMove = onMove;
+        this.onCopy = onCopy;
+        this.onDuplicate = onDuplicate;
         this.onCut = onCut;
         this.onPasteHere = onPasteHere;
         this.canPasteHere = canPasteHere;
@@ -425,6 +431,18 @@ public final class DriveGridView {
         MenuItem moveItem = new MenuItem("Przenieś do...", LucideIcon.FOLDER_INPUT.create(14, Color.web("#2563eb"), 1.6));
         moveItem.setOnAction(e -> onMove.accept(item));
 
+        if (!item.isNavigable()) {
+            MenuItem copyItem = new MenuItem("Kopiuj (Ctrl+C)", LucideIcon.COPY.create(14, Color.web("#334155"), 1.6));
+            copyItem.setOnAction(e -> onCopy.accept(item));
+
+            MenuItem duplicateItem = new MenuItem("Duplikuj (Ctrl+D)", LucideIcon.COPY.create(14, Color.web("#2563eb"), 1.6));
+            duplicateItem.setOnAction(e -> onDuplicate.accept(item));
+
+            menu.getItems().addAll(moveItem, copyItem, duplicateItem);
+        } else {
+            menu.getItems().add(moveItem);
+        }
+
         MenuItem cutItem = new MenuItem("Wytnij (Ctrl+X)", LucideIcon.SCISSORS.create(14, Color.web("#334155"), 1.6));
         cutItem.setOnAction(e -> onCut.accept(item));
 
@@ -436,7 +454,7 @@ public final class DriveGridView {
                 LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
         trashItem.setOnAction(e -> onMoveToTrash.accept(item));
 
-        menu.getItems().addAll(moveItem, cutItem, renameItem, new SeparatorMenuItem(), trashItem);
+        menu.getItems().addAll(cutItem, renameItem, new SeparatorMenuItem(), trashItem);
         return menu;
     }
 }

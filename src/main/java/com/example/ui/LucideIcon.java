@@ -105,7 +105,10 @@ public enum LucideIcon {
                         "m17 10 4 4-4 4"),
         SEARCH(
                         "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z",
-                        "m21 21-4.3-4.3");
+                        "m21 21-4.3-4.3"),
+        COPY(
+                        "M8 10a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2Z",
+                        "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2");
 
         private static final double VIEWBOX = 24.0;
         private static final double DEFAULT_STROKE_WIDTH = 1.0;

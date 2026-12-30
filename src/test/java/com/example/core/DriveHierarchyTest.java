@@ -124,4 +124,36 @@ class DriveHierarchyTest {
         assertEquals(newParent, movedDoc.parentId());
         assertTrue(movedDoc.starred());
     }
+
+    @Test
+    void suggestsCopyNamesWithExtensionAndCollisionHandling() {
+        DriveFolder target = folder("f-target", "Docelowy", ItemId.root(), false);
+        CloudFile report = file("c1", "raport.pdf", ItemId.root());
+        CloudFile reportCopy = file("c2", "raport (kopia).pdf", ItemId.root());
+        CloudFile notes = file("c3", "Notatki", ItemId.root());
+        CloudFile dotFile = file("c4", ".env", ItemId.root());
+
+        Map<ItemId, DriveItem> all = new HashMap<>();
+        for (DriveItem item : List.of(target, report, reportCopy, notes, dotFile)) {
+            all.put(item.id(), item);
+        }
+        Set<ItemId> folderIds = Set.of(target.id());
+
+        // Duplicate in same folder increments suffix past existing copy
+        assertEquals("raport (kopia 2).pdf",
+                DriveHierarchy.suggestCopyName("raport.pdf", ItemId.root(), all, folderIds, true));
+        // File without extension
+        assertEquals("Notatki (kopia)",
+                DriveHierarchy.suggestCopyName("Notatki", ItemId.root(), all, folderIds, true));
+        // Dotfile treated as name without extension
+        assertEquals(".env (kopia)",
+                DriveHierarchy.suggestCopyName(".env", ItemId.root(), all, folderIds, true));
+        // Copy to empty folder preserves original name
+        assertEquals("raport.pdf",
+                DriveHierarchy.suggestCopyName("raport.pdf", target.id(), all, folderIds, false));
+        // Copy into folder where name already exists appends (kopia)
+        all.put(new ItemId("c5"), file("c5", "RAPORT.PDF", target.id()));
+        assertEquals("raport (kopia).pdf",
+                DriveHierarchy.suggestCopyName("raport.pdf", target.id(), all, folderIds, false));
+    }
 }

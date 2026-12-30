@@ -19,6 +19,9 @@ public interface DriveGateway {
     default DriveItem move(AccountId accountId, ItemId itemId, ItemId targetParentId) {
         return move(accountId, itemId, null, targetParentId);
     }
+    default DriveItem copy(AccountId accountId, ItemId itemId, ItemId targetParentId, String newName) {
+        throw new UnsupportedOperationException("copy is not supported by " + getClass().getSimpleName());
+    }
     void moveToTrash(AccountId accountId, ItemId itemId);
     String fetchStartPageToken(AccountId accountId);
     PageChanges fetchChanges(AccountId accountId, String pageToken);
