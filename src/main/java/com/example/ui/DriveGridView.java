@@ -31,8 +31,9 @@ import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
-public final class DriveGridView {
+public final class DriveGridView implements DriveItemsView {
     private static final double CARD_WIDTH = 185.0;
     private static final double GRID_GAP = 12.0;
     private static final double GRID_PADDING = 16.0;
@@ -63,6 +64,7 @@ public final class DriveGridView {
 
     private int selectedIndex = -1;
     private ItemId cutItemId = null;
+    private Function<DriveItem, String> locationProvider = item -> null;
 
     public DriveGridView(
             Consumer<ItemId> onEnterFolder,
@@ -163,13 +165,17 @@ public final class DriveGridView {
         updateCardSelectionStyles();
     }
 
-    public void render(List<DriveItem> visibleItems, boolean isLoggedIn) {
+    @Override
+    public void render(
+            List<DriveItem> visibleItems,
+            boolean isLoggedIn,
+            String emptyMessage,
+            Function<DriveItem, String> locationProvider) {
+        this.locationProvider = locationProvider != null ? locationProvider : item -> null;
         items.setAll(visibleItems);
         gridPane.getChildren().clear();
         cardNodes.clear();
-        emptyLabel.setText(isLoggedIn
-                ? "Ten folder jest pusty."
-                : "Zaloguj się przez Google, aby wyświetlić pliki z Dysku.");
+        emptyLabel.setText(emptyMessage);
         emptyLabel.setVisible(items.isEmpty());
         for (int i = 0; i < items.size(); i++) {
             VBox card = createItemCard(items.get(i), i);
@@ -311,11 +317,19 @@ public final class DriveGridView {
         Label dateLabel = new Label(UiStyles.formatDate(item.modifiedTime()));
         dateLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #94a3b8;");
 
-        VBox card = new VBox(8, icon, nameLabel, metaLabel, dateLabel);
+        String location = locationProvider.apply(item);
+        VBox card;
+        if (location != null && !location.isBlank()) {
+            Label pathLabel = new Label(location);
+            pathLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #2563eb;");
+            card = new VBox(6, icon, nameLabel, metaLabel, pathLabel, dateLabel);
+        } else {
+            card = new VBox(8, icon, nameLabel, metaLabel, dateLabel);
+        }
         card.setPrefWidth(CARD_WIDTH);
         card.setMinWidth(CARD_WIDTH);
         card.setMaxWidth(CARD_WIDTH);
-        card.setPrefHeight(135);
+        card.setPrefHeight(location != null && !location.isBlank() ? 148 : 135);
         card.setPadding(new Insets(12));
         card.setAlignment(Pos.TOP_LEFT);
 

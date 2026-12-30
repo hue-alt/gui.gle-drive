@@ -108,7 +108,34 @@ public enum LucideIcon {
                         "m21 21-4.3-4.3"),
         COPY(
                         "M8 10a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2Z",
-                        "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2");
+                        "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"),
+        LAYOUT_GRID(
+                        "M3 3h7v7H3z",
+                        "M14 3h7v7h-7z",
+                        "M14 14h7v7h-7z",
+                        "M3 14h7v7H3z"),
+        LIST(
+                        "M3 12h.01",
+                        "M3 18h.01",
+                        "M3 6h.01",
+                        "M8 12h13",
+                        "M8 18h13",
+                        "M8 6h13"),
+        ARROW_UP_NARROW_WIDE(
+                        "m3 8 4-4 4 4",
+                        "M7 4v16",
+                        "M11 12h4",
+                        "M11 16h7",
+                        "M11 20h10"),
+        ARROW_DOWN_WIDE_NARROW(
+                        "m3 16 4 4 4-4",
+                        "M7 20V4",
+                        "M11 4h10",
+                        "M11 8h7",
+                        "M11 12h4"),
+        X(
+                        "M18 6 6 18",
+                        "m6 6 12 12");
 
         private static final double VIEWBOX = 24.0;
         private static final double DEFAULT_STROKE_WIDTH = 1.0;

@@ -11,10 +11,15 @@ public class DriveItemComparators {
             case NAME -> Comparator.comparing(DriveItem::name, String.CASE_INSENSITIVE_ORDER);
             case MODIFICATION_DATE -> Comparator.comparing(DriveItem::modifiedTime);
             case SIZE -> Comparator.comparing(DriveItem::displaySize);
+            case TYPE -> Comparator.comparing(
+                    (DriveItem item) -> item.mimeType().category().name(),
+                    String.CASE_INSENSITIVE_ORDER);
         };
         if (sortOrder == SortDirection.DESC) {
             byOption = byOption.reversed();
         }
-        return foldersFirst.thenComparing(byOption);
+        return foldersFirst
+                .thenComparing(byOption)
+                .thenComparing(DriveItem::name, String.CASE_INSENSITIVE_ORDER);
     }
 }
