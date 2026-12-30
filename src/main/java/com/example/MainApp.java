@@ -20,8 +20,11 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -30,9 +33,11 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
 import javafx.stage.Stage;
 
 import java.io.InputStream;
+import java.net.URL;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -61,11 +66,21 @@ public class MainApp extends Application {
         return thread;
     });
 
+    private static final double CARD_WIDTH = 185.0;
+    private static final double GRID_GAP = 12.0;
+    private static final double GRID_PADDING = 16.0;
+    private static final String CARD_BASE_STYLE = "-fx-background-color: #ffffff; -fx-border-color: #e2e8f0; -fx-border-width: 1.5; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
+    private static final String CARD_HOVER_STYLE = "-fx-background-color: #f8fafc; -fx-border-color: #94a3b8; -fx-border-width: 1.5; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
+    private static final String CARD_SELECTED_STYLE = "-fx-background-color: #eff6ff; -fx-border-color: #2563eb; -fx-border-width: 1.5; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand; -fx-effect: dropshadow(gaussian, rgba(37,99,235,0.20), 8, 0, 0, 1);";
+
     private final ObservableList<DriveItem> items = FXCollections.observableArrayList();
+    private final List<VBox> cardNodes = new ArrayList<>();
     private final Map<ItemId, DriveItem> allItemsById = new HashMap<>();
     private final Set<ItemId> folderIds = new HashSet<>();
     private DriveSession session = new DriveSession(DEFAULT_ACCOUNT);
     private TilePane gridPane;
+    private ScrollPane gridScrollPane;
+    private int selectedIndex = -1;
     private HBox breadcrumbBox;
     private Button backButton;
     private Button forwardButton;
@@ -83,6 +98,8 @@ public class MainApp extends Application {
 
     @Override
     public void start(Stage stage) {
+        loadFonts();
+
         stage.setTitle("Gui.gle drive");
         stage.setMinWidth(800);
         stage.setMinHeight(500);
@@ -100,10 +117,32 @@ public class MainApp extends Application {
         root.setBottom(createStatusBar());
 
         Scene scene = new Scene(root, 960, 600);
+        URL stylesheet = MainApp.class.getResource("/styles/app.css");
+        if (stylesheet != null) {
+            scene.getStylesheets().add(stylesheet.toExternalForm());
+        }
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
         stage.setScene(scene);
         stage.show();
 
         checkExistingSession();
+    }
+
+    private void loadFonts() {
+        String[] fontFiles = {
+                "/fonts/PlusJakartaSans-Regular.ttf",
+                "/fonts/PlusJakartaSans-Medium.ttf",
+                "/fonts/PlusJakartaSans-SemiBold.ttf",
+                "/fonts/PlusJakartaSans-Bold.ttf"
+        };
+        for (String fontFile : fontFiles) {
+            try (InputStream stream = MainApp.class.getResourceAsStream(fontFile)) {
+                if (stream != null) {
+                    Font.loadFont(stream, 13);
+                }
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     @Override
@@ -369,36 +408,157 @@ public class MainApp extends Application {
 
     private StackPane createFilesGrid() {
         gridPane = new TilePane();
-        gridPane.setHgap(12);
-        gridPane.setVgap(12);
-        gridPane.setPadding(new Insets(16));
+        gridPane.setHgap(GRID_GAP);
+        gridPane.setVgap(GRID_GAP);
+        gridPane.setPadding(new Insets(GRID_PADDING));
         gridPane.setPrefColumns(4);
         gridPane.setAlignment(Pos.TOP_LEFT);
 
-        ScrollPane scrollPane = new ScrollPane(gridPane);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+        gridScrollPane = new ScrollPane(gridPane);
+        gridScrollPane.setFitToWidth(true);
+        gridScrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        gridScrollPane.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
 
         emptyLabel = new Label("Zaloguj się przez Google, aby wyświetlić pliki z Dysku.");
         emptyLabel.setStyle("-fx-text-fill: #64748b; -fx-font-size: 13px;");
 
-        StackPane container = new StackPane(scrollPane, emptyLabel);
+        StackPane container = new StackPane(gridScrollPane, emptyLabel);
         return container;
     }
 
     private void renderGrid() {
         gridPane.getChildren().clear();
+        cardNodes.clear();
         emptyLabel.setText(isLoggedIn
                 ? "Ten folder jest pusty."
                 : "Zaloguj się przez Google, aby wyświetlić pliki z Dysku.");
         emptyLabel.setVisible(items.isEmpty());
-        for (DriveItem item : items) {
-            gridPane.getChildren().add(createItemCard(item));
+        for (int i = 0; i < items.size(); i++) {
+            VBox card = createItemCard(items.get(i), i);
+            cardNodes.add(card);
+            gridPane.getChildren().add(card);
+        }
+        selectedIndex = -1;
+        updateCardSelectionStyles();
+        if (gridScrollPane != null) {
+            gridScrollPane.setVvalue(0);
         }
     }
 
-    private VBox createItemCard(DriveItem item) {
+    private void handleKeyPressed(KeyEvent event) {
+        if (event.getTarget() instanceof TextInputControl) {
+            return;
+        }
+        switch (event.getCode()) {
+            case BACK_SPACE, ESCAPE -> {
+                if (isLoggedIn && session.canGoBack()) {
+                    navigateBack();
+                    event.consume();
+                }
+            }
+            case RIGHT -> {
+                if (isLoggedIn && !items.isEmpty()) {
+                    int next = selectedIndex < 0 ? 0 : Math.min(items.size() - 1, selectedIndex + 1);
+                    selectCard(next);
+                    event.consume();
+                }
+            }
+            case LEFT -> {
+                if (isLoggedIn && !items.isEmpty()) {
+                    int next = selectedIndex < 0 ? 0 : Math.max(0, selectedIndex - 1);
+                    selectCard(next);
+                    event.consume();
+                }
+            }
+            case DOWN -> {
+                if (isLoggedIn && !items.isEmpty()) {
+                    int cols = calculateGridColumns();
+                    int next = selectedIndex < 0 ? 0 : Math.min(items.size() - 1, selectedIndex + cols);
+                    selectCard(next);
+                    event.consume();
+                }
+            }
+            case UP -> {
+                if (isLoggedIn && !items.isEmpty()) {
+                    int cols = calculateGridColumns();
+                    int next = selectedIndex < 0 ? 0 : Math.max(0, selectedIndex - cols);
+                    selectCard(next);
+                    event.consume();
+                }
+            }
+            case ENTER -> {
+                if (isLoggedIn && selectedIndex >= 0 && selectedIndex < items.size()) {
+                    DriveItem selected = items.get(selectedIndex);
+                    if (selected.isNavigable()) {
+                        enterFolder(selected.id());
+                        event.consume();
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    private void selectCard(int index) {
+        if (index < 0 || index >= cardNodes.size()) {
+            return;
+        }
+        selectedIndex = index;
+        updateCardSelectionStyles();
+        ensureCardVisible(index);
+    }
+
+    private void updateCardSelectionStyles() {
+        for (int i = 0; i < cardNodes.size(); i++) {
+            cardNodes.get(i).setStyle(i == selectedIndex ? CARD_SELECTED_STYLE : CARD_BASE_STYLE);
+        }
+    }
+
+    private int calculateGridColumns() {
+        if (cardNodes.size() <= 1) {
+            return 1;
+        }
+        double firstRowY = cardNodes.getFirst().getLayoutY();
+        int count = 0;
+        for (VBox card : cardNodes) {
+            if (Math.abs(card.getLayoutY() - firstRowY) < 1.0) {
+                count++;
+            } else {
+                break;
+            }
+        }
+        if (count > 0) {
+            return count;
+        }
+        double available = Math.max(CARD_WIDTH, gridPane.getWidth() - (GRID_PADDING * 2));
+        return Math.max(1, (int) ((available + GRID_GAP) / (CARD_WIDTH + GRID_GAP)));
+    }
+
+    private void ensureCardVisible(int index) {
+        if (gridScrollPane == null || index < 0 || index >= cardNodes.size()) {
+            return;
+        }
+        double contentHeight = gridPane.getBoundsInLocal().getHeight();
+        double viewportHeight = gridScrollPane.getViewportBounds().getHeight();
+        double maxScroll = contentHeight - viewportHeight;
+        if (maxScroll <= 0) {
+            return;
+        }
+        VBox card = cardNodes.get(index);
+        double cardTop = card.getBoundsInParent().getMinY();
+        double cardBottom = card.getBoundsInParent().getMaxY();
+        double currentTop = gridScrollPane.getVvalue() * maxScroll;
+        double currentBottom = currentTop + viewportHeight;
+
+        if (cardTop < currentTop) {
+            gridScrollPane.setVvalue(Math.max(0.0, (cardTop - GRID_PADDING) / maxScroll));
+        } else if (cardBottom > currentBottom) {
+            gridScrollPane.setVvalue(Math.min(1.0, (cardBottom - viewportHeight + GRID_PADDING) / maxScroll));
+        }
+    }
+
+    private VBox createItemCard(DriveItem item, int index) {
         Node icon = iconFor(item).create(28, iconColorFor(item), 1.0);
 
         Label nameLabel = new Label(item.name());
@@ -414,27 +574,32 @@ public class MainApp extends Application {
         dateLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #94a3b8;");
 
         VBox card = new VBox(8, icon, nameLabel, metaLabel, dateLabel);
-        card.setPrefWidth(185);
-        card.setMinWidth(185);
-        card.setMaxWidth(185);
+        card.setPrefWidth(CARD_WIDTH);
+        card.setMinWidth(CARD_WIDTH);
+        card.setMaxWidth(CARD_WIDTH);
         card.setPrefHeight(135);
         card.setPadding(new Insets(12));
         card.setAlignment(Pos.TOP_LEFT);
 
-        String baseStyle = "-fx-background-color: #ffffff; -fx-border-color: #e2e8f0; -fx-border-radius: 10; -fx-background-radius: 10;";
-        String hoverStyle = "-fx-background-color: #f8fafc; -fx-border-color: #94a3b8; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
-        card.setStyle(baseStyle);
-        card.setOnMouseEntered(e -> card.setStyle(hoverStyle));
-        card.setOnMouseExited(e -> card.setStyle(baseStyle));
+        card.setStyle(index == selectedIndex ? CARD_SELECTED_STYLE : CARD_BASE_STYLE);
+        card.setOnMouseEntered(e -> {
+            if (index != selectedIndex) {
+                card.setStyle(CARD_HOVER_STYLE);
+            }
+        });
+        card.setOnMouseExited(e -> card.setStyle(index == selectedIndex ? CARD_SELECTED_STYLE : CARD_BASE_STYLE));
 
-        String hint = item.isNavigable() ? "\nKliknij dwukrotnie, aby otworzyć" : "";
-        if (item.isNavigable()) {
-            card.setOnMouseClicked(e -> {
-                if (e.getClickCount() == 2) {
-                    enterFolder(item.id());
-                }
-            });
-        }
+        String hint = item.isNavigable() ? "\nKliknij lub naciśnij Enter, aby otworzyć" : "";
+        card.setOnMouseClicked(e -> {
+            if (e.getButton() != MouseButton.PRIMARY || e.getClickCount() != 1) {
+                return;
+            }
+            if (item.isNavigable()) {
+                enterFolder(item.id());
+            } else {
+                selectCard(index);
+            }
+        });
 
         Tooltip.install(card,
                 new Tooltip(item.name() + "\n" + formatType(item) + sizeText + "\n" + formatDate(item.modifiedTime())
