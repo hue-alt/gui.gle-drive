@@ -1,0 +1,448 @@
+package com.example.ui;
+
+import com.example.model.DriveItem;
+import com.example.model.ItemId;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.SnapshotParameters;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
+import javafx.scene.control.TableView;
+import javafx.scene.control.Tooltip;
+import javafx.scene.image.WritableImage;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+//Table/list view for Drive items, supporting full selection, drag-and-drop, and context menus
+
+public final class DriveListView implements DriveItemsView {
+    private static final String ROW_DROP_TARGET_STYLE = "-fx-background-color: #dbeafe; -fx-border-color: #2563eb; -fx-border-width: 1.5; -fx-border-style: dashed;";
+
+    private final StackPane root;
+    private final TableView<DriveItem> tableView;
+    private final Label emptyLabel;
+    private final ObservableList<DriveItem> items = FXCollections.observableArrayList();
+    private final ContextMenu backgroundContextMenu;
+    private final MenuItem pasteHereItem;
+
+    private final Consumer<ItemId> onEnterFolder;
+    private final Consumer<DriveItem> onMove;
+    private final Consumer<DriveItem> onCopy;
+    private final Consumer<DriveItem> onDuplicate;
+    private final Consumer<DriveItem> onCut;
+    private final BooleanSupplier canPasteHere;
+    private final Consumer<DriveItem> onRename;
+    private final Consumer<DriveItem> onMoveToTrash;
+    private final BiPredicate<ItemId, ItemId> canDropItemToFolder;
+    private final BiConsumer<ItemId, ItemId> onDropItemToFolder;
+    private final Consumer<Boolean> onSelectionChanged;
+    private final BooleanSupplier canInteract;
+
+    private ItemId cutItemId = null;
+    private Function<DriveItem, String> locationProvider = item -> null;
+
+    public DriveListView(
+            Consumer<ItemId> onEnterFolder,
+            Runnable onNewFolder,
+            Consumer<DriveItem> onMove,
+            Consumer<DriveItem> onCopy,
+            Consumer<DriveItem> onDuplicate,
+            Consumer<DriveItem> onCut,
+            Runnable onPasteHere,
+            BooleanSupplier canPasteHere,
+            Consumer<DriveItem> onRename,
+            Consumer<DriveItem> onMoveToTrash,
+            BiPredicate<ItemId, ItemId> canDropItemToFolder,
+            BiConsumer<ItemId, ItemId> onDropItemToFolder,
+            Consumer<Boolean> onSelectionChanged,
+            BooleanSupplier canInteract) {
+        this.onEnterFolder = onEnterFolder;
+        this.onMove = onMove;
+        this.onCopy = onCopy;
+        this.onDuplicate = onDuplicate;
+        this.onCut = onCut;
+        this.canPasteHere = canPasteHere;
+        this.onRename = onRename;
+        this.onMoveToTrash = onMoveToTrash;
+        this.canDropItemToFolder = canDropItemToFolder;
+        this.onDropItemToFolder = onDropItemToFolder;
+        this.onSelectionChanged = onSelectionChanged;
+        this.canInteract = canInteract;
+
+        backgroundContextMenu = new ContextMenu();
+        MenuItem newFolderItem = new MenuItem(
+                "Nowy folder",
+                LucideIcon.FOLDER_PLUS.create(14, Color.web("#2563eb"), 1.7));
+        newFolderItem.setOnAction(ev -> onNewFolder.run());
+
+        pasteHereItem = new MenuItem(
+                "Wklej tutaj (Ctrl+V)",
+                LucideIcon.CLIPBOARD_PASTE.create(14, Color.web("#2563eb"), 1.7));
+        pasteHereItem.setOnAction(ev -> onPasteHere.run());
+        backgroundContextMenu.getItems().addAll(newFolderItem, pasteHereItem);
+
+        tableView = new TableView<>(items);
+        tableView.getStyleClass().add("drive-table");
+        tableView.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        tableView.setFocusTraversable(false);
+
+        emptyLabel = new Label("Zaloguj się przez Google, aby wyświetlić pliki z Dysku.");
+        emptyLabel.setStyle("-fx-text-fill: #64748b; -fx-font-size: 13px; -fx-font-family: 'Plus Jakarta Sans';");
+        tableView.setPlaceholder(emptyLabel);
+
+        TableColumn<DriveItem, DriveItem> nameCol = createNameColumn();
+        TableColumn<DriveItem, String> typeCol = createTypeColumn();
+        TableColumn<DriveItem, String> sizeCol = createSizeColumn();
+        TableColumn<DriveItem, String> dateCol = createDateColumn();
+
+        tableView.getColumns().addAll(List.of(nameCol, typeCol, sizeCol, dateCol));
+        tableView.getSelectionModel().selectedItemProperty().addListener(
+                (obs, oldItem, newItem) -> onSelectionChanged.accept(newItem != null));
+
+        tableView.setRowFactory(this::createRow);
+        tableView.setOnContextMenuRequested(e -> {
+            if (!canInteract.getAsBoolean()) {
+                return;
+            }
+            boolean pasteAvailable = canPasteHere.getAsBoolean();
+            pasteHereItem.setVisible(pasteAvailable);
+            pasteHereItem.setDisable(!pasteAvailable);
+            backgroundContextMenu.show(tableView, e.getScreenX(), e.getScreenY());
+            e.consume();
+        });
+
+        root = new StackPane(tableView);
+    }
+
+    @Override
+    public Node getRoot() {
+        return root;
+    }
+
+    @Override
+    public int getItemCount() {
+        return items.size();
+    }
+
+    @Override
+    public boolean hasSelection() {
+        return tableView.getSelectionModel().getSelectedItem() != null;
+    }
+
+    @Override
+    public DriveItem getSelectedItem() {
+        return tableView.getSelectionModel().getSelectedItem();
+    }
+
+    @Override
+    public void setCutItemId(ItemId cutItemId) {
+        this.cutItemId = cutItemId;
+        tableView.refresh();
+    }
+
+    @Override
+    public void render(
+            List<DriveItem> visibleItems,
+            boolean isLoggedIn,
+            String emptyMessage,
+            Function<DriveItem, String> locationProvider) {
+        this.locationProvider = locationProvider != null ? locationProvider : item -> null;
+        emptyLabel.setText(emptyMessage);
+        items.setAll(visibleItems);
+        tableView.getSelectionModel().clearSelection();
+        tableView.refresh();
+        onSelectionChanged.accept(false);
+    }
+
+    @Override
+    public void selectItemById(ItemId itemId) {
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).id().equals(itemId)) {
+                tableView.getSelectionModel().select(i);
+                tableView.scrollTo(i);
+                return;
+            }
+        }
+    }
+
+    @Override
+    public void clearSelection() {
+        tableView.getSelectionModel().clearSelection();
+    }
+
+    @Override
+    public void moveSelectionRight() {
+        moveSelectionDown();
+    }
+
+    @Override
+    public void moveSelectionLeft() {
+        moveSelectionUp();
+    }
+
+    @Override
+    public void moveSelectionDown() {
+        if (items.isEmpty()) {
+            return;
+        }
+        int current = tableView.getSelectionModel().getSelectedIndex();
+        int next = current < 0 ? 0 : Math.min(items.size() - 1, current + 1);
+        tableView.getSelectionModel().select(next);
+        tableView.scrollTo(next);
+    }
+
+    @Override
+    public void moveSelectionUp() {
+        if (items.isEmpty()) {
+            return;
+        }
+        int current = tableView.getSelectionModel().getSelectedIndex();
+        int next = current < 0 ? 0 : Math.max(0, current - 1);
+        tableView.getSelectionModel().select(next);
+        tableView.scrollTo(next);
+    }
+
+    private TableColumn<DriveItem, DriveItem> createNameColumn() {
+        TableColumn<DriveItem, DriveItem> col = new TableColumn<>("Nazwa");
+        col.setSortable(false);
+        col.setMinWidth(260);
+        col.setPrefWidth(400);
+        col.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(data.getValue()));
+        col.setCellFactory(tc -> new TableCell<>() {
+            @Override
+            protected void updateItem(DriveItem item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setGraphic(null);
+                    setText(null);
+                    return;
+                }
+                Node icon = UiStyles.iconFor(item).create(18, UiStyles.iconColorFor(item), 1.4);
+                Label nameLabel = new Label(item.name());
+                nameLabel.setStyle(
+                        "-fx-font-weight: 600; -fx-font-size: 13px; -fx-text-fill: #0f172a; -fx-font-family: 'Plus Jakarta Sans';");
+
+                String location = locationProvider.apply(item);
+                Node textNode;
+                if (location != null && !location.isBlank()) {
+                    Label pathLabel = new Label(location);
+                    pathLabel.setStyle(
+                            "-fx-font-size: 10.5px; -fx-text-fill: #64748b; -fx-font-family: 'Plus Jakarta Sans';");
+                    textNode = new VBox(1, nameLabel, pathLabel);
+                } else {
+                    textNode = nameLabel;
+                }
+                HBox box = new HBox(10, icon, textNode);
+                box.setAlignment(Pos.CENTER_LEFT);
+                setGraphic(box);
+                setText(null);
+            }
+        });
+        return col;
+    }
+
+    private TableColumn<DriveItem, String> createTypeColumn() {
+        TableColumn<DriveItem, String> col = new TableColumn<>("Typ");
+        col.setSortable(false);
+        col.setMinWidth(115);
+        col.setPrefWidth(145);
+        col.setMaxWidth(190);
+        col.setCellValueFactory(data -> new ReadOnlyStringWrapper(UiStyles.formatType(data.getValue())));
+        return col;
+    }
+
+    private TableColumn<DriveItem, String> createSizeColumn() {
+        TableColumn<DriveItem, String> col = new TableColumn<>("Rozmiar");
+        col.setSortable(false);
+        col.setMinWidth(85);
+        col.setPrefWidth(105);
+        col.setMaxWidth(130);
+        col.setCellValueFactory(data -> new ReadOnlyStringWrapper(
+                data.getValue().displaySize().isKnown() ? data.getValue().displaySize().formatted() : "—"));
+        return col;
+    }
+
+    private TableColumn<DriveItem, String> createDateColumn() {
+        TableColumn<DriveItem, String> col = new TableColumn<>("Zmodyfikowano");
+        col.setSortable(false);
+        col.setMinWidth(135);
+        col.setPrefWidth(155);
+        col.setMaxWidth(185);
+        col.setCellValueFactory(data -> new ReadOnlyStringWrapper(UiStyles.formatDate(data.getValue().modifiedTime())));
+        return col;
+    }
+
+    private TableRow<DriveItem> createRow(TableView<DriveItem> tv) {
+        TableRow<DriveItem> row = new TableRow<>() {
+            @Override
+            protected void updateItem(DriveItem item, boolean empty) {
+                super.updateItem(item, empty);
+                setStyle("");
+                if (empty || item == null) {
+                    setOpacity(1.0);
+                    setTooltip(null);
+                    setContextMenu(null);
+                } else {
+                    boolean cut = Objects.equals(cutItemId, item.id());
+                    setOpacity(cut ? 0.55 : 1.0);
+                    String sizeText = item.displaySize().isKnown() ? " • " + item.displaySize().formatted() : "";
+                    String hint = item.isNavigable() ? "\nKliknij dwukrotnie lub naciśnij Enter, aby otworzyć" : "";
+                    setTooltip(new Tooltip(item.name() + "\n" + UiStyles.formatType(item) + sizeText + "\n"
+                            + UiStyles.formatDate(item.modifiedTime()) + hint));
+                }
+            }
+        };
+
+        row.setOnMouseClicked(e -> {
+            backgroundContextMenu.hide();
+            if (row.isEmpty()) {
+                if (e.getButton() == MouseButton.PRIMARY) {
+                    clearSelection();
+                }
+                return;
+            }
+            DriveItem item = row.getItem();
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && item.isNavigable()) {
+                onEnterFolder.accept(item.id());
+            }
+        });
+
+        row.setOnContextMenuRequested(e -> {
+            if (!canInteract.getAsBoolean() || row.isEmpty()) {
+                return;
+            }
+            DriveItem item = row.getItem();
+            tableView.getSelectionModel().select(row.getIndex());
+            backgroundContextMenu.hide();
+            createRowContextMenu(item).show(row, e.getScreenX(), e.getScreenY());
+            e.consume();
+        });
+
+        row.setOnDragDetected(e -> {
+            if (!canInteract.getAsBoolean() || row.isEmpty()) {
+                return;
+            }
+            DriveItem item = row.getItem();
+            Dragboard db = row.startDragAndDrop(TransferMode.MOVE);
+            ClipboardContent content = new ClipboardContent();
+            content.put(UiStyles.DRAG_ITEM_FORMAT, item.id().value());
+            content.putString(item.name());
+            db.setContent(content);
+
+            SnapshotParameters params = new SnapshotParameters();
+            params.setFill(Color.TRANSPARENT);
+            WritableImage snapshot = row.snapshot(params, null);
+            db.setDragView(snapshot, Math.min(80.0, snapshot.getWidth() / 2.0), snapshot.getHeight() / 2.0);
+            row.setOpacity(0.45);
+            e.consume();
+        });
+
+        row.setOnDragDone(e -> {
+            if (!row.isEmpty()) {
+                row.setOpacity(Objects.equals(cutItemId, row.getItem().id()) ? 0.55 : 1.0);
+            }
+            e.consume();
+        });
+
+        row.setOnDragOver(e -> {
+            if (row.isEmpty() || !row.getItem().isNavigable()) {
+                return;
+            }
+            Dragboard db = e.getDragboard();
+            if (db.hasContent(UiStyles.DRAG_ITEM_FORMAT)) {
+                ItemId draggedId = new ItemId(String.valueOf(db.getContent(UiStyles.DRAG_ITEM_FORMAT)));
+                if (canDropItemToFolder.test(draggedId, row.getItem().id())) {
+                    e.acceptTransferModes(TransferMode.MOVE);
+                    row.setStyle(ROW_DROP_TARGET_STYLE);
+                }
+            }
+            e.consume();
+        });
+
+        row.setOnDragExited(e -> {
+            row.setStyle("");
+            e.consume();
+        });
+
+        row.setOnDragDropped(e -> {
+            boolean success = false;
+            if (!row.isEmpty() && row.getItem().isNavigable()) {
+                Dragboard db = e.getDragboard();
+                if (db.hasContent(UiStyles.DRAG_ITEM_FORMAT)) {
+                    ItemId draggedId = new ItemId(String.valueOf(db.getContent(UiStyles.DRAG_ITEM_FORMAT)));
+                    if (canDropItemToFolder.test(draggedId, row.getItem().id())) {
+                        onDropItemToFolder.accept(draggedId, row.getItem().id());
+                        success = true;
+                    }
+                }
+            }
+            row.setStyle("");
+            e.setDropCompleted(success);
+            e.consume();
+        });
+
+        return row;
+    }
+
+    private ContextMenu createRowContextMenu(DriveItem item) {
+        ContextMenu menu = new ContextMenu();
+        if (item.isNavigable()) {
+            MenuItem openItem = new MenuItem("Otwórz", LucideIcon.FOLDER.create(14, Color.web("#2563eb"), 1.6));
+            openItem.setOnAction(e -> onEnterFolder.accept(item.id()));
+            menu.getItems().addAll(openItem, new SeparatorMenuItem());
+        }
+        MenuItem moveItem = new MenuItem("Przenieś do...",
+                LucideIcon.FOLDER_INPUT.create(14, Color.web("#2563eb"), 1.6));
+        moveItem.setOnAction(e -> onMove.accept(item));
+
+        if (!item.isNavigable()) {
+            MenuItem copyItem = new MenuItem("Kopiuj (Ctrl+C)", LucideIcon.COPY.create(14, Color.web("#334155"), 1.6));
+            copyItem.setOnAction(e -> onCopy.accept(item));
+
+            MenuItem duplicateItem = new MenuItem("Duplikuj (Ctrl+D)",
+                    LucideIcon.COPY.create(14, Color.web("#2563eb"), 1.6));
+            duplicateItem.setOnAction(e -> onDuplicate.accept(item));
+
+            menu.getItems().addAll(moveItem, copyItem, duplicateItem);
+        } else {
+            menu.getItems().add(moveItem);
+        }
+
+        MenuItem cutItem = new MenuItem("Wytnij (Ctrl+X)", LucideIcon.SCISSORS.create(14, Color.web("#334155"), 1.6));
+        cutItem.setOnAction(e -> onCut.accept(item));
+
+        MenuItem renameItem = new MenuItem("Zmień nazwę", LucideIcon.PENCIL.create(14, Color.web("#334155"), 1.6));
+        renameItem.setOnAction(e -> onRename.accept(item));
+
+        MenuItem trashItem = new MenuItem(
+                "Przenieś do kosza",
+                LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
+        trashItem.setOnAction(e -> onMoveToTrash.accept(item));
+
+        menu.getItems().addAll(cutItem, renameItem, new SeparatorMenuItem(), trashItem);
+        return menu;
+    }
+}
