@@ -11,9 +11,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * Pure filtering, searching, sorting, and live-suggestion logic for Drive items.
- */
+//Pure filtering, searching, sorting, and live-suggestion logic for Drive items
+
 public final class DriveFilterCriteria {
 
     public enum SearchScope {

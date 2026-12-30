@@ -1,5 +1,7 @@
 package com.example.ui;
 
+import com.example.core.DriveFilterCriteria;
+import com.example.core.DriveFilterCriteria.SearchScope;
 import com.example.core.DriveHierarchy;
 import com.example.core.DriveSession;
 import com.example.core.port.DriveGateway;
@@ -9,9 +11,8 @@ import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
 import javafx.application.Platform;
+import javafx.scene.layout.StackPane;
 
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -19,10 +20,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
 
-//Coordinates Drive state, navigation, clipboard, dialogs, and background gateway operations
+//Coordinates Drive state, navigation, search/filter/sort, view switching, clipboard, dialogs, and background gateway operations
 
 public final class DriveBrowserController {
+    private static final int MAX_LIVE_SUGGESTIONS = 8;
+
     private final AccountId accountId;
     private final GoogleAuthService authService;
     private final DriveGateway driveGateway;
@@ -43,7 +47,11 @@ public final class DriveBrowserController {
 
     private TopBarView topBarView;
     private PathBarView pathBarView;
+    private FilterToolbarView filterToolbarView;
     private DriveGridView gridView;
+    private DriveListView listView;
+    private StackPane contentHost;
+    private DriveItemsView activeView;
     private StatusBarView statusBarView;
 
     public DriveBrowserController(AccountId accountId, GoogleAuthService authService, DriveGateway driveGateway) {
@@ -56,12 +64,22 @@ public final class DriveBrowserController {
     public void attachViews(
             TopBarView topBarView,
             PathBarView pathBarView,
+            FilterToolbarView filterToolbarView,
             DriveGridView gridView,
+            DriveListView listView,
+            StackPane contentHost,
             StatusBarView statusBarView) {
         this.topBarView = topBarView;
         this.pathBarView = pathBarView;
+        this.filterToolbarView = filterToolbarView;
         this.gridView = gridView;
+        this.listView = listView;
+        this.contentHost = contentHost;
+        this.activeView = gridView;
         this.statusBarView = statusBarView;
+
+        contentHost.getChildren().setAll(gridView.getRoot());
+        filterToolbarView.setControlsDisabled(true);
     }
 
     public void shutdown() {
@@ -76,6 +94,20 @@ public final class DriveBrowserController {
         return isLoggedIn && !isBusy;
     }
 
+    public DriveItemsView getActiveView() {
+        return activeView;
+    }
+
+    public DriveItem getSelectedItem() {
+        return activeView != null ? activeView.getSelectedItem() : null;
+    }
+
+    public void focusSearch() {
+        if (filterToolbarView != null && isLoggedIn) {
+            filterToolbarView.focusSearch();
+        }
+    }
+
     public void renderBreadcrumbs() {
         ItemId currentId = session.getCurrentFolderId();
         pathBarView.renderBreadcrumbs(
@@ -86,14 +118,23 @@ public final class DriveBrowserController {
     }
 
     public void enterFolder(ItemId folderId) {
+        filterToolbarView.hideSuggestions();
         if (folderId.equals(session.getCurrentFolderId())) {
+            if (filterToolbarView.getSearchScope() == SearchScope.GLOBAL) {
+                filterToolbarView.resetFilters();
+                refreshCurrentView();
+            }
             return;
         }
         session.enterFolder(folderId);
+        if (filterToolbarView.getSearchScope() == SearchScope.GLOBAL) {
+            filterToolbarView.resetFilters();
+        }
         refreshCurrentView();
     }
 
     public boolean navigateBack() {
+        filterToolbarView.hideSuggestions();
         if (session.goBack()) {
             refreshCurrentView();
             return true;
@@ -102,6 +143,7 @@ public final class DriveBrowserController {
     }
 
     public void navigateForward() {
+        filterToolbarView.hideSuggestions();
         if (session.goForward()) {
             refreshCurrentView();
         }
@@ -115,11 +157,77 @@ public final class DriveBrowserController {
                     : "Anulowano kopiowanie.");
             return true;
         }
+        if (filterToolbarView.isAnyFilterActive()) {
+            filterToolbarView.resetFilters();
+            refreshCurrentView();
+            return true;
+        }
         return navigateBack();
     }
 
+    public void switchViewMode(FilterToolbarView.ViewMode mode) {
+        DriveItemsView target = (mode == FilterToolbarView.ViewMode.LIST) ? listView : gridView;
+        if (target == activeView) {
+            return;
+        }
+        DriveItem selected = activeView.getSelectedItem();
+        activeView = target;
+        contentHost.getChildren().setAll(activeView.getRoot());
+        activeView.setCutItemId(clipboard.getCutItemId());
+        refreshCurrentView();
+        if (selected != null) {
+            activeView.selectItemById(selected.id());
+        }
+    }
+
+    public List<DriveItem> getLiveSuggestions() {
+        if (!isLoggedIn) {
+            return List.of();
+        }
+        return DriveFilterCriteria.suggestItems(
+                allItemsById.values(),
+                session.getCurrentFolderId(),
+                folderIds,
+                filterToolbarView.getSearchText(),
+                filterToolbarView.getSearchScope(),
+                filterToolbarView.getTypeFilter(),
+                MAX_LIVE_SUGGESTIONS);
+    }
+
+    public String formatItemParentPath(DriveItem item) {
+        if (item == null) {
+            return "";
+        }
+        ItemId parentId = DriveHierarchy.effectiveParentId(item, folderIds);
+        return DriveHierarchy.formatFolderPath(parentId, allItemsById);
+    }
+
+    public void handleSuggestionSelected(DriveItem item) {
+        if (item == null || !isLoggedIn) {
+            return;
+        }
+        filterToolbarView.resetFilters();
+        if (item.isNavigable()) {
+            session.enterFolder(item.id());
+            refreshCurrentView();
+        } else {
+            ItemId parentId = DriveHierarchy.effectiveParentId(item, folderIds);
+            if (!parentId.equals(session.getCurrentFolderId())) {
+                session.enterFolder(parentId);
+            }
+            refreshCurrentView();
+            activeView.selectItemById(item.id());
+        }
+    }
+
+    public void onFilterCriteriaChanged() {
+        if (isLoggedIn) {
+            refreshCurrentView();
+        }
+    }
+
     public void updateActionButtonsState() {
-        DriveItem selected = isLoggedIn ? gridView.getSelectedItem() : null;
+        DriveItem selected = isLoggedIn ? getSelectedItem() : null;
         boolean hasSelection = selected != null;
         boolean canDuplicate = hasSelection && !selected.isNavigable() && !selected.trashed();
         pathBarView.updateActionButtonsState(isLoggedIn, hasSelection, canDuplicate, isBusy);
@@ -150,7 +258,7 @@ public final class DriveBrowserController {
             return;
         }
         clipboard.copy(item.id());
-        gridView.setCutItemId(null);
+        syncCutHighlight();
         statusBarView.setStatus(
                 "Skopiowano \"" + item.name() + "\" — przejdź do folderu docelowego i naciśnij Ctrl+V (Esc anuluje)");
     }
@@ -163,7 +271,7 @@ public final class DriveBrowserController {
             statusBarView.setStatus("Duplikowanie folderów nie jest obsługiwane.");
             return;
         }
-        copyItem(item.id(), session.getCurrentFolderId(), true);
+        copyItem(item.id(), DriveHierarchy.effectiveParentId(item, folderIds), true);
     }
 
     public void cutItem(DriveItem item) {
@@ -171,7 +279,7 @@ public final class DriveBrowserController {
             return;
         }
         clipboard.cut(item.id());
-        gridView.setCutItemId(item.id());
+        syncCutHighlight();
         statusBarView.setStatus(
                 "Wycięto \"" + item.name() + "\" — przejdź do folderu docelowego i naciśnij Ctrl+V (Esc anuluje)");
     }
@@ -219,7 +327,7 @@ public final class DriveBrowserController {
         allItemsById.put(itemId, DriveHierarchy.withParent(original, targetFolderId));
         refreshCurrentView();
         if (targetFolderId.equals(session.getCurrentFolderId())) {
-            gridView.selectItemById(itemId);
+            activeView.selectItemById(itemId);
         }
         statusBarView.setBusy(true, "Przenoszenie \"" + original.name() + "\" do \"" + targetName + "\"...");
 
@@ -230,9 +338,7 @@ public final class DriveBrowserController {
                     inFlightMoves.remove(itemId);
                     allItemsById.put(updated.id(), updated);
                     refreshCurrentView();
-                    if (DriveHierarchy.isInFolder(updated, session.getCurrentFolderId(), folderIds)) {
-                        gridView.selectItemById(updated.id());
-                    }
+                    activeView.selectItemById(updated.id());
                     String message = "Przeniesiono \"" + updated.name() + "\" do \"" + targetName + "\"";
                     statusBarView.setBusy(!inFlightMoves.isEmpty() || isBusy, message);
                 });
@@ -308,6 +414,7 @@ public final class DriveBrowserController {
                         session = new DriveSession(accountId);
                     }
                     isLoggedIn = true;
+                    filterToolbarView.setControlsDisabled(false);
                     refreshCurrentView();
                     String userText = profile.displayName().isBlank() ? profile.email()
                             : profile.displayName() + " (" + profile.email() + ")";
@@ -316,8 +423,8 @@ public final class DriveBrowserController {
                     topBarView.setAuthenticated(true);
                     updateActionButtonsState();
                     setBusy(false,
-                            "Załadowano " + driveItems.size() + " elementów (w tym folderze: "
-                                    + gridView.getItemCount() + ")");
+                            "Załadowano " + driveItems.size() + " elementów (widocznych: "
+                                    + activeView.getItemCount() + ")");
                 });
             } catch (RuntimeException e) {
                 Platform.runLater(() -> {
@@ -338,10 +445,16 @@ public final class DriveBrowserController {
                     folderIds.clear();
                     inFlightMoves.clear();
                     clearClipboard();
+                    filterToolbarView.resetFilters();
+                    filterToolbarView.setControlsDisabled(true);
                     session = new DriveSession(accountId);
                     isLoggedIn = false;
                     renderBreadcrumbs();
-                    gridView.render(List.of(), false);
+                    activeView.render(
+                            List.of(),
+                            false,
+                            "Zaloguj się przez Google, aby wyświetlić pliki z Dysku.",
+                            item -> null);
                     topBarView.setAccountText("Nie zalogowano");
                     topBarView.setAuthenticated(false);
                     updateActionButtonsState();
@@ -370,9 +483,7 @@ public final class DriveBrowserController {
                 Platform.runLater(() -> {
                     allItemsById.put(copied.id(), copied);
                     refreshCurrentView();
-                    if (DriveHierarchy.isInFolder(copied, session.getCurrentFolderId(), folderIds)) {
-                        gridView.selectItemById(copied.id());
-                    }
+                    activeView.selectItemById(copied.id());
                     String message = isDuplicate
                             ? "Utworzono kopię: \"" + copied.name() + "\""
                             : "Skopiowano \"" + copied.name() + "\" do \"" + targetName + "\"";
@@ -396,7 +507,7 @@ public final class DriveBrowserController {
                         folderIds.add(created.id());
                     }
                     refreshCurrentView();
-                    gridView.selectItemById(created.id());
+                    activeView.selectItemById(created.id());
                     setBusy(false, "Utworzono folder: " + created.name());
                 });
             } catch (RuntimeException e) {
@@ -413,7 +524,7 @@ public final class DriveBrowserController {
                 Platform.runLater(() -> {
                     allItemsById.put(updated.id(), updated);
                     refreshCurrentView();
-                    gridView.selectItemById(updated.id());
+                    activeView.selectItemById(updated.id());
                     setBusy(false, "Zmieniono nazwę na: " + updated.name());
                 });
             } catch (RuntimeException e) {
@@ -443,30 +554,49 @@ public final class DriveBrowserController {
     }
 
     private void refreshCurrentView() {
-        ItemId currentId = session.getCurrentFolderId();
-        List<DriveItem> visible = new ArrayList<>();
-        for (DriveItem item : allItemsById.values()) {
-            if (DriveHierarchy.isInFolder(item, currentId, folderIds)) {
-                visible.add(item);
-            }
-        }
-        visible.sort(Comparator
-                .comparing((DriveItem item) -> !item.isNavigable())
-                .thenComparing(DriveItem::name, String.CASE_INSENSITIVE_ORDER));
+        List<DriveItem> visible = DriveFilterCriteria.filterAndSort(
+                allItemsById.values(),
+                session.getCurrentFolderId(),
+                folderIds,
+                filterToolbarView.getSearchText(),
+                filterToolbarView.getSearchScope(),
+                filterToolbarView.getTypeFilter(),
+                filterToolbarView.getSortField(),
+                filterToolbarView.getSortDirection());
+
+        boolean globalMode = filterToolbarView.getSearchScope() == SearchScope.GLOBAL;
+        Function<DriveItem, String> locationProvider = globalMode ? this::formatItemParentPath : item -> null;
+        String emptyMessage = !isLoggedIn
+                ? "Zaloguj się przez Google, aby wyświetlić pliki z Dysku."
+                : (filterToolbarView.isAnyFilterActive()
+                        ? "Brak elementów spełniających kryteria wyszukiwania lub filtrowania."
+                        : "Ten folder jest pusty.");
 
         renderBreadcrumbs();
-        gridView.render(visible, isLoggedIn);
+        activeView.render(visible, isLoggedIn, emptyMessage, locationProvider);
+
         if (isLoggedIn && inFlightMoves.isEmpty()) {
-            statusBarView.setStatus("Elementów w tym folderze: " + visible.size());
+            String status = filterToolbarView.isAnyFilterActive()
+                    ? "Znaleziono elementów: " + visible.size() + (globalMode ? " (cały dysk)" : " (ten folder)")
+                    : "Elementów w tym folderze: " + visible.size();
+            statusBarView.setStatus(status);
         }
     }
 
     private DriveClipboard.Mode clearClipboard() {
         DriveClipboard.Mode previous = clipboard.clear();
-        if (gridView != null) {
-            gridView.setCutItemId(null);
-        }
+        syncCutHighlight();
         return previous;
+    }
+
+    private void syncCutHighlight() {
+        ItemId cutId = clipboard.getCutItemId();
+        if (gridView != null) {
+            gridView.setCutItemId(cutId);
+        }
+        if (listView != null) {
+            listView.setCutItemId(cutId);
+        }
     }
 
     private void setBusy(boolean busy, String message) {

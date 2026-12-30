@@ -6,6 +6,8 @@ import com.example.model.AccountId;
 import com.example.ui.DriveBrowserController;
 import com.example.ui.DriveGridView;
 import com.example.ui.DriveKeyHandler;
+import com.example.ui.DriveListView;
+import com.example.ui.FilterToolbarView;
 import com.example.ui.PathBarView;
 import com.example.ui.StatusBarView;
 import com.example.ui.TopBarView;
@@ -15,6 +17,7 @@ import javafx.scene.image.Image;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
@@ -33,8 +36,8 @@ public class MainApp extends Application {
         loadFonts();
 
         stage.setTitle("Gui.gle drive");
-        stage.setMinWidth(800);
-        stage.setMinHeight(500);
+        stage.setMinWidth(860);
+        stage.setMinHeight(520);
         loadAppIcon(stage);
 
         GoogleAuthService authService = new GoogleAuthService();
@@ -44,18 +47,25 @@ public class MainApp extends Application {
         TopBarView topBarView = new TopBarView(controller::loadFromGoogleDrive, controller::logout);
         StatusBarView statusBarView = new StatusBarView();
 
-        DriveGridView[] gridHolder = new DriveGridView[1];
         PathBarView pathBarView = new PathBarView(
                 controller::navigateBack,
                 controller::navigateForward,
                 controller::enterFolder,
                 controller::promptCreateFolder,
-                () -> controller.duplicateItem(gridHolder[0].getSelectedItem()),
-                () -> controller.promptMove(gridHolder[0].getSelectedItem()),
-                () -> controller.promptRename(gridHolder[0].getSelectedItem()),
-                () -> controller.promptMoveToTrash(gridHolder[0].getSelectedItem()),
+                () -> controller.duplicateItem(controller.getSelectedItem()),
+                () -> controller.promptMove(controller.getSelectedItem()),
+                () -> controller.promptRename(controller.getSelectedItem()),
+                () -> controller.promptMoveToTrash(controller.getSelectedItem()),
                 controller::canMoveById,
                 controller::moveItem);
+
+        FilterToolbarView filterToolbarView = new FilterToolbarView(
+                controller::onFilterCriteriaChanged,
+                controller::switchViewMode,
+                controller::getLiveSuggestions,
+                controller::formatItemParentPath,
+                controller::handleSuggestionSelected);
+
         DriveGridView gridView = new DriveGridView(
                 controller::enterFolder,
                 controller::promptCreateFolder,
@@ -71,26 +81,44 @@ public class MainApp extends Application {
                 controller::moveItem,
                 hasSelection -> controller.updateActionButtonsState(),
                 controller::canInteract);
-        gridHolder[0] = gridView;
 
-        controller.attachViews(topBarView, pathBarView, gridView, statusBarView);
+        DriveListView listView = new DriveListView(
+                controller::enterFolder,
+                controller::promptCreateFolder,
+                controller::promptMove,
+                controller::copyItemToClipboard,
+                controller::duplicateItem,
+                controller::cutItem,
+                controller::pasteClipboardIntoCurrentFolder,
+                controller::canPasteIntoCurrentFolder,
+                controller::promptRename,
+                controller::promptMoveToTrash,
+                controller::canMoveById,
+                controller::moveItem,
+                hasSelection -> controller.updateActionButtonsState(),
+                controller::canInteract);
+
+        StackPane contentHost = new StackPane();
+        VBox.setVgrow(contentHost, Priority.ALWAYS);
+
+        controller.attachViews(
+                topBarView, pathBarView, filterToolbarView, gridView, listView, contentHost, statusBarView);
         controller.renderBreadcrumbs();
         controller.updateActionButtonsState();
 
-        VBox centerArea = new VBox(pathBarView.getRoot(), gridView.getRoot());
-        VBox.setVgrow(gridView.getRoot(), Priority.ALWAYS);
+        VBox centerArea = new VBox(pathBarView.getRoot(), filterToolbarView.getRoot(), contentHost);
 
         BorderPane root = new BorderPane();
         root.setTop(topBarView.getRoot());
         root.setCenter(centerArea);
         root.setBottom(statusBarView.getRoot());
 
-        Scene scene = new Scene(root, 960, 600);
+        Scene scene = new Scene(root, 1020, 640);
         URL stylesheet = MainApp.class.getResource("/styles/app.css");
         if (stylesheet != null) {
             scene.getStylesheets().add(stylesheet.toExternalForm());
         }
-        DriveKeyHandler keyHandler = new DriveKeyHandler(controller, gridView);
+        DriveKeyHandler keyHandler = new DriveKeyHandler(controller);
         scene.addEventFilter(KeyEvent.KEY_PRESSED, keyHandler::handle);
 
         stage.setScene(scene);

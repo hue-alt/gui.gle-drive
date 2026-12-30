@@ -5,16 +5,26 @@ import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.TextInputDialog;
 
+import java.net.URL;
 import java.util.Optional;
 
 public final class DriveDialogs {
     private DriveDialogs() {
     }
 
+    private static void applyStylesheet(Dialog<?> dialog) {
+        URL stylesheet = DriveDialogs.class.getResource("/styles/app.css");
+        if (stylesheet != null) {
+            dialog.getDialogPane().getStylesheets().add(stylesheet.toExternalForm());
+        }
+    }
+
     public static Optional<String> showCreateFolderDialog() {
         TextInputDialog dialog = new TextInputDialog("Nowy folder");
+        applyStylesheet(dialog);
         dialog.setTitle("Nowy folder");
         dialog.setHeaderText("Utwórz nowy folder");
         dialog.setContentText("Nazwa folderu:");
@@ -31,6 +41,7 @@ public final class DriveDialogs {
 
     public static Optional<String> showRenameDialog(DriveItem item) {
         TextInputDialog dialog = new TextInputDialog(item.name());
+        applyStylesheet(dialog);
         dialog.setTitle("Zmień nazwę");
         dialog.setHeaderText("Zmiana nazwy: " + item.name());
         dialog.setContentText("Nowa nazwa:");
@@ -51,6 +62,7 @@ public final class DriveDialogs {
         ButtonType cancel = new ButtonType("Anuluj", ButtonBar.ButtonData.CANCEL_CLOSE);
 
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "", trashConfirm, cancel);
+        applyStylesheet(alert);
         alert.setTitle("Przenieś do kosza");
         alert.setHeaderText("Przenieść \"" + item.name() + "\" do kosza?");
         String detail = item.isNavigable()

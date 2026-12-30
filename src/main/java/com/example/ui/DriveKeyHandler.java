@@ -4,15 +4,13 @@ import com.example.model.DriveItem;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyEvent;
 
-//Handles global keyboard shortcuts and grid navigation for the main Drive window.
+//Handles global keyboard shortcuts and grid navigation for the main Drive window
 
 public final class DriveKeyHandler {
     private final DriveBrowserController controller;
-    private final DriveGridView gridView;
 
-    public DriveKeyHandler(DriveBrowserController controller, DriveGridView gridView) {
+    public DriveKeyHandler(DriveBrowserController controller) {
         this.controller = controller;
-        this.gridView = gridView;
     }
 
     public void handle(KeyEvent event) {
@@ -31,10 +29,17 @@ public final class DriveKeyHandler {
     }
 
     private boolean handleShortcut(KeyEvent event) {
+        if (!controller.isLoggedIn()) {
+            return false;
+        }
+        if (event.getCode() == javafx.scene.input.KeyCode.F) {
+            controller.focusSearch();
+            return true;
+        }
         if (!controller.canInteract()) {
             return false;
         }
-        DriveItem selected = gridView.getSelectedItem();
+        DriveItem selected = controller.getSelectedItem();
         return switch (event.getCode()) {
             case M -> {
                 if (selected == null) {
@@ -79,39 +84,40 @@ public final class DriveKeyHandler {
         if (!controller.isLoggedIn()) {
             return false;
         }
+        DriveItemsView activeView = controller.getActiveView();
         return switch (event.getCode()) {
             case ESCAPE -> controller.handleEscape();
             case BACK_SPACE -> controller.navigateBack();
             case RIGHT -> {
-                if (gridView.getItemCount() == 0) {
+                if (activeView.getItemCount() == 0) {
                     yield false;
                 }
-                gridView.moveSelectionRight();
+                activeView.moveSelectionRight();
                 yield true;
             }
             case LEFT -> {
-                if (gridView.getItemCount() == 0) {
+                if (activeView.getItemCount() == 0) {
                     yield false;
                 }
-                gridView.moveSelectionLeft();
+                activeView.moveSelectionLeft();
                 yield true;
             }
             case DOWN -> {
-                if (gridView.getItemCount() == 0) {
+                if (activeView.getItemCount() == 0) {
                     yield false;
                 }
-                gridView.moveSelectionDown();
+                activeView.moveSelectionDown();
                 yield true;
             }
             case UP -> {
-                if (gridView.getItemCount() == 0) {
+                if (activeView.getItemCount() == 0) {
                     yield false;
                 }
-                gridView.moveSelectionUp();
+                activeView.moveSelectionUp();
                 yield true;
             }
             case ENTER -> {
-                DriveItem selected = gridView.getSelectedItem();
+                DriveItem selected = controller.getSelectedItem();
                 if (selected == null || !selected.isNavigable()) {
                     yield false;
                 }
