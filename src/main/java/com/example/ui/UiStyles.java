@@ -1,0 +1,88 @@
+package com.example.ui;
+
+import com.example.model.DriveItem;
+import javafx.scene.control.Button;
+import javafx.scene.paint.Color;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+
+public final class UiStyles {
+    public static final String CARD_BASE_STYLE =
+            "-fx-background-color: #ffffff; -fx-border-color: #e2e8f0; -fx-border-width: 1.5; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
+    public static final String CARD_HOVER_STYLE =
+            "-fx-background-color: #f8fafc; -fx-border-color: #94a3b8; -fx-border-width: 1.5; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
+    public static final String CARD_SELECTED_STYLE =
+            "-fx-background-color: #eff6ff; -fx-border-color: #2563eb; -fx-border-width: 1.5; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand; -fx-effect: dropshadow(gaussian, rgba(37,99,235,0.20), 8, 0, 0, 1);";
+
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+            .withZone(ZoneId.systemDefault());
+
+    private UiStyles() {
+    }
+
+    public static void styleModernButton(Button button, String baseStyle, String hoverStyle) {
+        button.setFocusTraversable(false);
+        button.setStyle(baseStyle);
+        button.setOnMouseEntered(e -> {
+            if (!button.isDisabled()) {
+                button.setStyle(hoverStyle);
+            }
+        });
+        button.setOnMouseExited(e -> button.setStyle(baseStyle));
+    }
+
+    public static LucideIcon iconFor(DriveItem item) {
+        return switch (item.mimeType().category()) {
+            case FOLDER -> LucideIcon.FOLDER;
+            case GOOGLE_DOC, TEXT, PDF -> LucideIcon.FILE_TEXT;
+            case GOOGLE_SHEET -> LucideIcon.SHEET;
+            case GOOGLE_SLIDE -> LucideIcon.PRESENTATION;
+            case IMAGE -> LucideIcon.IMAGE;
+            case VIDEO -> LucideIcon.VIDEO;
+            case AUDIO -> LucideIcon.MUSIC;
+            case ARCHIVE -> LucideIcon.FILE_ARCHIVE;
+            case OTHER -> LucideIcon.FILE;
+        };
+    }
+
+    public static Color iconColorFor(DriveItem item) {
+        return switch (item.mimeType().category()) {
+            case FOLDER -> Color.web("#2563eb");
+            case GOOGLE_DOC -> Color.web("#1d4ed8");
+            case GOOGLE_SHEET -> Color.web("#16a34a");
+            case GOOGLE_SLIDE -> Color.web("#ea580c");
+            case PDF -> Color.web("#dc2626");
+            case IMAGE -> Color.web("#9333ea");
+            case VIDEO -> Color.web("#e11d48");
+            case AUDIO -> Color.web("#0891b2");
+            case TEXT -> Color.web("#475569");
+            case ARCHIVE -> Color.web("#ca8a04");
+            case OTHER -> Color.web("#64748b");
+        };
+    }
+
+    public static String formatType(DriveItem item) {
+        return switch (item.mimeType().category()) {
+            case FOLDER -> "Folder";
+            case GOOGLE_DOC -> "Dokument Google";
+            case GOOGLE_SHEET -> "Arkusz Google";
+            case GOOGLE_SLIDE -> "Prezentacja Google";
+            case PDF -> "PDF";
+            case IMAGE -> "Obraz";
+            case VIDEO -> "Wideo";
+            case AUDIO -> "Audio";
+            case TEXT -> "Tekst";
+            case ARCHIVE -> "Archiwum";
+            case OTHER -> "Plik";
+        };
+    }
+
+    public static String formatDate(Instant instant) {
+        if (instant == null || instant.equals(Instant.EPOCH)) {
+            return "-";
+        }
+        return DATE_FORMATTER.format(instant);
+    }
+}

@@ -1,0 +1,63 @@
+package com.example.ui;
+
+import com.example.model.DriveItem;
+import javafx.scene.Node;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.TextInputDialog;
+
+import java.util.Optional;
+
+public final class DriveDialogs {
+    private DriveDialogs() {
+    }
+
+    public static Optional<String> showCreateFolderDialog() {
+        TextInputDialog dialog = new TextInputDialog("Nowy folder");
+        dialog.setTitle("Nowy folder");
+        dialog.setHeaderText("Utwórz nowy folder");
+        dialog.setContentText("Nazwa folderu:");
+
+        Node okButton = dialog.getDialogPane().lookupButton(ButtonType.OK);
+        if (okButton != null) {
+            okButton.disableProperty().bind(dialog.getEditor().textProperty().map(String::isBlank));
+        }
+
+        return dialog.showAndWait()
+                .map(String::trim)
+                .filter(name -> !name.isEmpty());
+    }
+
+    public static Optional<String> showRenameDialog(DriveItem item) {
+        TextInputDialog dialog = new TextInputDialog(item.name());
+        dialog.setTitle("Zmień nazwę");
+        dialog.setHeaderText("Zmiana nazwy: " + item.name());
+        dialog.setContentText("Nowa nazwa:");
+
+        Node okButton = dialog.getDialogPane().lookupButton(ButtonType.OK);
+        if (okButton != null) {
+            okButton.disableProperty().bind(
+                    dialog.getEditor().textProperty().map(text -> text.isBlank() || text.trim().equals(item.name())));
+        }
+
+        return dialog.showAndWait()
+                .map(String::trim)
+                .filter(newName -> !newName.isEmpty() && !newName.equals(item.name()));
+    }
+
+    public static boolean confirmMoveToTrash(DriveItem item) {
+        ButtonType trashConfirm = new ButtonType("Przenieś do kosza", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType("Anuluj", ButtonBar.ButtonData.CANCEL_CLOSE);
+
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "", trashConfirm, cancel);
+        alert.setTitle("Przenieś do kosza");
+        alert.setHeaderText("Przenieść \"" + item.name() + "\" do kosza?");
+        String detail = item.isNavigable()
+                ? "Folder wraz z zawartością zostanie przeniesiony do kosza na Dysku Google."
+                : "Plik zostanie przeniesiony do kosza na Dysku Google.";
+        alert.setContentText(detail);
+
+        return alert.showAndWait().filter(response -> response == trashConfirm).isPresent();
+    }
+}
