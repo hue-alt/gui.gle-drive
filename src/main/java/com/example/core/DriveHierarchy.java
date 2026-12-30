@@ -1,0 +1,163 @@
+package com.example.core;
+
+import com.example.model.CloudFile;
+import com.example.model.DriveFolder;
+import com.example.model.DriveItem;
+import com.example.model.GoogleWorkspaceDoc;
+import com.example.model.ItemId;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Pure domain helpers for folder hierarchy navigation, move validation, and optimistic updates.
+ */
+public final class DriveHierarchy {
+    public static final String ROOT_LABEL = "Mój dysk";
+
+    private DriveHierarchy() {
+    }
+
+    public static ItemId effectiveParentId(DriveItem item, Set<ItemId> knownFolderIds) {
+        if (item == null) {
+            return ItemId.root();
+        }
+        ItemId parentId = item.parentId();
+        if (parentId == null || parentId.equals(ItemId.root()) || !knownFolderIds.contains(parentId)) {
+            return ItemId.root();
+        }
+        return parentId;
+    }
+
+    public static boolean isInFolder(DriveItem item, ItemId folderId, Set<ItemId> knownFolderIds) {
+        if (item == null || item.trashed() || folderId == null) {
+            return false;
+        }
+        return effectiveParentId(item, knownFolderIds).equals(folderId);
+    }
+
+    public static boolean isDescendant(ItemId candidateId, ItemId ancestorId, Map<ItemId, DriveItem> allItemsById) {
+        if (candidateId == null || ancestorId == null || candidateId.equals(ItemId.root())) {
+            return false;
+        }
+        Set<ItemId> visited = new HashSet<>();
+        ItemId cursor = candidateId;
+        while (cursor != null && !cursor.equals(ItemId.root()) && visited.add(cursor)) {
+            if (cursor.equals(ancestorId)) {
+                return true;
+            }
+            DriveItem node = allItemsById.get(cursor);
+            if (node == null) {
+                break;
+            }
+            cursor = node.parentId();
+        }
+        return false;
+    }
+
+    public static boolean canMove(
+            DriveItem item,
+            ItemId targetFolderId,
+            Map<ItemId, DriveItem> allItemsById,
+            Set<ItemId> knownFolderIds) {
+        if (item == null || targetFolderId == null || item.trashed()) {
+            return false;
+        }
+        if (item.id().equals(targetFolderId)) {
+            return false;
+        }
+        boolean targetIsRoot = targetFolderId.equals(ItemId.root());
+        if (!targetIsRoot) {
+            if (!knownFolderIds.contains(targetFolderId)) {
+                return false;
+            }
+            DriveItem target = allItemsById.get(targetFolderId);
+            if (target == null || !target.isNavigable() || target.trashed()) {
+                return false;
+            }
+        }
+        if (effectiveParentId(item, knownFolderIds).equals(targetFolderId)) {
+            return false;
+        }
+        if (item.isNavigable() && isDescendant(targetFolderId, item.id(), allItemsById)) {
+            return false;
+        }
+        return true;
+    }
+
+    public static List<DriveItem> buildFolderPath(ItemId folderId, Map<ItemId, DriveItem> allItemsById) {
+        LinkedList<DriveItem> path = new LinkedList<>();
+        Set<ItemId> visited = new HashSet<>();
+        ItemId cursor = folderId;
+        while (cursor != null && !cursor.equals(ItemId.root()) && visited.add(cursor)) {
+            DriveItem folder = allItemsById.get(cursor);
+            if (folder == null) {
+                break;
+            }
+            path.addFirst(folder);
+            cursor = folder.parentId();
+        }
+        return path;
+    }
+
+    public static String formatFolderPath(ItemId folderId, Map<ItemId, DriveItem> allItemsById) {
+        if (folderId == null || folderId.equals(ItemId.root())) {
+            return ROOT_LABEL;
+        }
+        List<DriveItem> path = buildFolderPath(folderId, allItemsById);
+        if (path.isEmpty()) {
+            return ROOT_LABEL;
+        }
+        StringBuilder sb = new StringBuilder(ROOT_LABEL);
+        for (DriveItem folder : path) {
+            sb.append(" / ").append(folder.name());
+        }
+        return sb.toString();
+    }
+
+    public static String folderDisplayName(ItemId folderId, Map<ItemId, DriveItem> allItemsById) {
+        if (folderId == null || folderId.equals(ItemId.root())) {
+            return ROOT_LABEL;
+        }
+        DriveItem folder = allItemsById.get(folderId);
+        return folder != null ? folder.name() : ROOT_LABEL;
+    }
+
+    public static Map<ItemId, List<DriveItem>> buildChildFoldersMap(
+            Map<ItemId, DriveItem> allItemsById,
+            Set<ItemId> knownFolderIds) {
+        Map<ItemId, List<DriveItem>> childrenByParent = new HashMap<>();
+        for (DriveItem item : allItemsById.values()) {
+            if (!item.isNavigable() || item.trashed()) {
+                continue;
+            }
+            ItemId parent = effectiveParentId(item, knownFolderIds);
+            childrenByParent.computeIfAbsent(parent, k -> new ArrayList<>()).add(item);
+        }
+        Comparator<DriveItem> byName = Comparator.comparing(DriveItem::name, String.CASE_INSENSITIVE_ORDER);
+        for (List<DriveItem> list : childrenByParent.values()) {
+            list.sort(byName);
+        }
+        return childrenByParent;
+    }
+
+    public static DriveItem withParent(DriveItem item, ItemId newParentId) {
+        return switch (item) {
+            case DriveFolder f -> new DriveFolder(
+                    f.id(), f.accountId(), f.name(), f.mimeType(), newParentId,
+                    f.modifiedTime(), f.trashed(), f.starred());
+            case CloudFile c -> new CloudFile(
+                    c.id(), c.accountId(), c.name(), c.mimeType(), newParentId,
+                    c.modifiedTime(), c.trashed(), c.starred(), c.size(), c.md5Checksum());
+            case GoogleWorkspaceDoc d -> new GoogleWorkspaceDoc(
+                    d.id(), d.accountId(), d.name(), d.mimeType(), newParentId,
+                    d.modifiedTime(), d.trashed(), d.starred());
+        };
+    }
+}
