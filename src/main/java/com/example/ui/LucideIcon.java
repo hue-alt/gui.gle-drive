@@ -88,7 +88,24 @@ public enum LucideIcon {
                         "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6",
                         "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2",
                         "M10 11v6",
-                        "M14 11v6");
+                        "M14 11v6"),
+        FOLDER_INPUT(
+                        "M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1",
+                        "M2 13h10",
+                        "m9 16 3-3-3-3"),
+        SCISSORS(
+                        "M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+                        "M8.12 8.12 12 12",
+                        "M20 4 8.12 15.88",
+                        "M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+                        "M14.8 14.8 20 20"),
+        CLIPBOARD_PASTE(
+                        "M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z",
+                        "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2M16 4h2a2 2 0 0 1 2 2v2M11 14h10",
+                        "m17 10 4 4-4 4"),
+        SEARCH(
+                        "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z",
+                        "m21 21-4.3-4.3");
 
         private static final double VIEWBOX = 24.0;
         private static final double DEFAULT_STROKE_WIDTH = 1.0;

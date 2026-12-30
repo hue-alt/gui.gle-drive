@@ -1,5 +1,6 @@
 package com.example;
 
+import com.example.core.DriveHierarchy;
 import com.example.core.DriveSession;
 import com.example.google.GoogleAuthService;
 import com.example.google.GoogleDriveGateway;
@@ -9,6 +10,7 @@ import com.example.model.DriveItem;
 import com.example.model.ItemId;
 import com.example.ui.DriveDialogs;
 import com.example.ui.DriveGridView;
+import com.example.ui.MoveItemDialog;
 import com.example.ui.PathBarView;
 import com.example.ui.StatusBarView;
 import com.example.ui.TopBarView;
@@ -17,6 +19,7 @@ import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.image.Image;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Priority;
@@ -30,7 +33,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,7 +53,9 @@ public class MainApp extends Application {
 
     private final Map<ItemId, DriveItem> allItemsById = new HashMap<>();
     private final Set<ItemId> folderIds = new HashSet<>();
+    private final Set<ItemId> inFlightMoves = new HashSet<>();
     private DriveSession session = new DriveSession(DEFAULT_ACCOUNT);
+    private ItemId cutItemId = null;
     private boolean isLoggedIn = false;
     private boolean isBusy = false;
 
@@ -81,13 +85,22 @@ public class MainApp extends Application {
                 this::navigateForward,
                 this::enterFolder,
                 this::promptCreateFolder,
+                () -> promptMove(gridView.getSelectedItem()),
                 () -> promptRename(gridView.getSelectedItem()),
-                () -> promptMoveToTrash(gridView.getSelectedItem()));
+                () -> promptMoveToTrash(gridView.getSelectedItem()),
+                this::canMoveById,
+                this::moveItem);
         gridView = new DriveGridView(
                 this::enterFolder,
                 this::promptCreateFolder,
+                this::promptMove,
+                this::cutItem,
+                this::pasteCutItemIntoCurrentFolder,
+                this::canPasteIntoCurrentFolder,
                 this::promptRename,
                 this::promptMoveToTrash,
+                this::canMoveById,
+                this::moveItem,
                 hasSelection -> updateActionButtonsState(),
                 () -> isLoggedIn && !isBusy);
         statusBarView = new StatusBarView();
@@ -141,8 +154,44 @@ public class MainApp extends Application {
         if (event.getTarget() instanceof TextInputControl) {
             return;
         }
+        if (event.isShortcutDown()) {
+            if (event.getCode() == KeyCode.M && isLoggedIn && !isBusy) {
+                DriveItem selected = gridView.getSelectedItem();
+                if (selected != null) {
+                    promptMove(selected);
+                    event.consume();
+                }
+                return;
+            }
+            if (event.getCode() == KeyCode.X && isLoggedIn && !isBusy) {
+                DriveItem selected = gridView.getSelectedItem();
+                if (selected != null) {
+                    cutItem(selected);
+                    event.consume();
+                }
+                return;
+            }
+            if (event.getCode() == KeyCode.V && isLoggedIn && !isBusy) {
+                if (canPasteIntoCurrentFolder()) {
+                    pasteCutItemIntoCurrentFolder();
+                    event.consume();
+                }
+                return;
+            }
+        }
+
         switch (event.getCode()) {
-            case BACK_SPACE, ESCAPE -> {
+            case ESCAPE -> {
+                if (cutItemId != null) {
+                    clearCutClipboard();
+                    statusBarView.setStatus("Anulowano wycinanie.");
+                    event.consume();
+                } else if (isLoggedIn && session.canGoBack()) {
+                    navigateBack();
+                    event.consume();
+                }
+            }
+            case BACK_SPACE -> {
                 if (isLoggedIn && session.canGoBack()) {
                     navigateBack();
                     event.consume();
@@ -188,24 +237,9 @@ public class MainApp extends Application {
         ItemId currentId = session.getCurrentFolderId();
         pathBarView.renderBreadcrumbs(
                 currentId,
-                buildBreadcrumbPath(currentId),
+                DriveHierarchy.buildFolderPath(currentId, allItemsById),
                 session.canGoBack(),
                 session.canGoForward());
-    }
-
-    private List<DriveItem> buildBreadcrumbPath(ItemId currentFolderId) {
-        LinkedList<DriveItem> path = new LinkedList<>();
-        Set<ItemId> visited = new HashSet<>();
-        ItemId cursor = currentFolderId;
-        while (cursor != null && !cursor.equals(ItemId.root()) && visited.add(cursor)) {
-            DriveItem folder = allItemsById.get(cursor);
-            if (folder == null) {
-                break;
-            }
-            path.addFirst(folder);
-            cursor = folder.parentId();
-        }
-        return path;
     }
 
     private void enterFolder(ItemId folderId) {
@@ -230,18 +264,9 @@ public class MainApp extends Application {
 
     private void refreshCurrentView() {
         ItemId currentId = session.getCurrentFolderId();
-        boolean atRoot = currentId.equals(ItemId.root());
-
         List<DriveItem> visible = new ArrayList<>();
         for (DriveItem item : allItemsById.values()) {
-            if (item.trashed()) {
-                continue;
-            }
-            ItemId parentId = item.parentId();
-            boolean inCurrentFolder = atRoot
-                    ? (parentId == null || parentId.equals(ItemId.root()) || !folderIds.contains(parentId))
-                    : currentId.equals(parentId);
-            if (inCurrentFolder) {
+            if (DriveHierarchy.isInFolder(item, currentId, folderIds)) {
                 visible.add(item);
             }
         }
@@ -252,9 +277,103 @@ public class MainApp extends Application {
 
         renderBreadcrumbs();
         gridView.render(visible, isLoggedIn);
-        if (isLoggedIn) {
+        if (isLoggedIn && inFlightMoves.isEmpty()) {
             statusBarView.setStatus("Elementów w tym folderze: " + visible.size());
         }
+    }
+
+    private boolean canMoveById(ItemId itemId, ItemId targetFolderId) {
+        if (!isLoggedIn || isBusy || itemId == null || inFlightMoves.contains(itemId)) {
+            return false;
+        }
+        DriveItem item = allItemsById.get(itemId);
+        return DriveHierarchy.canMove(item, targetFolderId, allItemsById, folderIds);
+    }
+
+    private void promptMove(DriveItem item) {
+        if (!isLoggedIn || isBusy || item == null) {
+            return;
+        }
+        MoveItemDialog.show(item, allItemsById, folderIds)
+                .ifPresent(targetFolderId -> moveItem(item.id(), targetFolderId));
+    }
+
+    private void cutItem(DriveItem item) {
+        if (!isLoggedIn || isBusy || item == null) {
+            return;
+        }
+        cutItemId = item.id();
+        gridView.setCutItemId(cutItemId);
+        statusBarView.setStatus(
+                "Wycięto \"" + item.name() + "\" — przejdź do folderu docelowego i naciśnij Ctrl+V (Esc anuluje)");
+    }
+
+    private boolean canPasteIntoCurrentFolder() {
+        return cutItemId != null && canMoveById(cutItemId, session.getCurrentFolderId());
+    }
+
+    private void pasteCutItemIntoCurrentFolder() {
+        if (!canPasteIntoCurrentFolder()) {
+            return;
+        }
+        ItemId itemToMove = cutItemId;
+        clearCutClipboard();
+        moveItem(itemToMove, session.getCurrentFolderId());
+    }
+
+    private void clearCutClipboard() {
+        cutItemId = null;
+        if (gridView != null) {
+            gridView.setCutItemId(null);
+        }
+    }
+
+    private void moveItem(ItemId itemId, ItemId targetFolderId) {
+        DriveItem original = allItemsById.get(itemId);
+        if (!canMoveById(itemId, targetFolderId) || original == null) {
+            return;
+        }
+
+        if (itemId.equals(cutItemId)) {
+            clearCutClipboard();
+        }
+
+        ItemId previousParentId = original.parentId();
+        String targetName = DriveHierarchy.folderDisplayName(targetFolderId, allItemsById);
+
+        // Optimistic UI update: move takes effect immediately, with rollback on failure.
+        inFlightMoves.add(itemId);
+        allItemsById.put(itemId, DriveHierarchy.withParent(original, targetFolderId));
+        refreshCurrentView();
+        if (targetFolderId.equals(session.getCurrentFolderId())) {
+            gridView.selectItemById(itemId);
+        }
+        statusBarView.setBusy(true, "Przenoszenie \"" + original.name() + "\" do \"" + targetName + "\"...");
+
+        executor.submit(() -> {
+            try {
+                DriveItem updated = driveGateway.move(DEFAULT_ACCOUNT, itemId, previousParentId, targetFolderId);
+                Platform.runLater(() -> {
+                    inFlightMoves.remove(itemId);
+                    allItemsById.put(updated.id(), updated);
+                    refreshCurrentView();
+                    if (DriveHierarchy.isInFolder(updated, session.getCurrentFolderId(), folderIds)) {
+                        gridView.selectItemById(updated.id());
+                    }
+                    String message = "Przeniesiono \"" + updated.name() + "\" do \"" + targetName + "\"";
+                    statusBarView.setBusy(!inFlightMoves.isEmpty() || isBusy, message);
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    inFlightMoves.remove(itemId);
+                    allItemsById.put(original.id(), original);
+                    refreshCurrentView();
+                    statusBarView.setBusy(
+                            !inFlightMoves.isEmpty() || isBusy,
+                            "Błąd podczas przenoszenia \"" + original.name() + "\": " + e.getMessage());
+                });
+            }
+        });
     }
 
     private void promptCreateFolder() {
@@ -324,6 +443,9 @@ public class MainApp extends Application {
             try {
                 driveGateway.moveToTrash(DEFAULT_ACCOUNT, item.id());
                 Platform.runLater(() -> {
+                    if (item.id().equals(cutItemId)) {
+                        clearCutClipboard();
+                    }
                     allItemsById.remove(item.id());
                     folderIds.remove(item.id());
                     refreshCurrentView();
@@ -358,6 +480,8 @@ public class MainApp extends Application {
                 Platform.runLater(() -> {
                     allItemsById.clear();
                     folderIds.clear();
+                    inFlightMoves.clear();
+                    clearCutClipboard();
                     for (DriveItem item : driveItems) {
                         allItemsById.put(item.id(), item);
                         if (item.isNavigable() && !item.trashed()) {
@@ -397,6 +521,8 @@ public class MainApp extends Application {
                 Platform.runLater(() -> {
                     allItemsById.clear();
                     folderIds.clear();
+                    inFlightMoves.clear();
+                    clearCutClipboard();
                     session = new DriveSession(DEFAULT_ACCOUNT);
                     isLoggedIn = false;
                     renderBreadcrumbs();
@@ -418,7 +544,7 @@ public class MainApp extends Application {
 
     private void setBusy(boolean busy, String message) {
         this.isBusy = busy;
-        statusBarView.setBusy(busy, message);
+        statusBarView.setBusy(busy || !inFlightMoves.isEmpty(), message);
         topBarView.setBusy(busy);
         updateActionButtonsState();
     }

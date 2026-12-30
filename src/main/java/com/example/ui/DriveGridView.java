@@ -7,13 +7,18 @@ import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Tooltip;
+import javafx.scene.image.WritableImage;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.Dragboard;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
@@ -21,6 +26,9 @@ import javafx.scene.paint.Color;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -36,27 +44,47 @@ public final class DriveGridView {
     private final ObservableList<DriveItem> items = FXCollections.observableArrayList();
     private final List<VBox> cardNodes = new ArrayList<>();
     private final ContextMenu gridContextMenu;
+    private final MenuItem pasteHereItem;
 
     private final Consumer<ItemId> onEnterFolder;
     private final Runnable onNewFolder;
+    private final Consumer<DriveItem> onMove;
+    private final Consumer<DriveItem> onCut;
+    private final Runnable onPasteHere;
+    private final BooleanSupplier canPasteHere;
     private final Consumer<DriveItem> onRename;
     private final Consumer<DriveItem> onMoveToTrash;
+    private final BiPredicate<ItemId, ItemId> canDropItemToFolder;
+    private final BiConsumer<ItemId, ItemId> onDropItemToFolder;
     private final Consumer<Boolean> onSelectionChanged;
     private final BooleanSupplier canInteract;
 
     private int selectedIndex = -1;
+    private ItemId cutItemId = null;
 
     public DriveGridView(
             Consumer<ItemId> onEnterFolder,
             Runnable onNewFolder,
+            Consumer<DriveItem> onMove,
+            Consumer<DriveItem> onCut,
+            Runnable onPasteHere,
+            BooleanSupplier canPasteHere,
             Consumer<DriveItem> onRename,
             Consumer<DriveItem> onMoveToTrash,
+            BiPredicate<ItemId, ItemId> canDropItemToFolder,
+            BiConsumer<ItemId, ItemId> onDropItemToFolder,
             Consumer<Boolean> onSelectionChanged,
             BooleanSupplier canInteract) {
         this.onEnterFolder = onEnterFolder;
         this.onNewFolder = onNewFolder;
+        this.onMove = onMove;
+        this.onCut = onCut;
+        this.onPasteHere = onPasteHere;
+        this.canPasteHere = canPasteHere;
         this.onRename = onRename;
         this.onMoveToTrash = onMoveToTrash;
+        this.canDropItemToFolder = canDropItemToFolder;
+        this.onDropItemToFolder = onDropItemToFolder;
         this.onSelectionChanged = onSelectionChanged;
         this.canInteract = canInteract;
 
@@ -72,7 +100,13 @@ public final class DriveGridView {
                 "Nowy folder",
                 LucideIcon.FOLDER_PLUS.create(14, Color.web("#2563eb"), 1.7));
         newFolderItem.setOnAction(ev -> onNewFolder.run());
-        gridContextMenu.getItems().add(newFolderItem);
+
+        pasteHereItem = new MenuItem(
+                "Wklej tutaj (Ctrl+V)",
+                LucideIcon.CLIPBOARD_PASTE.create(14, Color.web("#2563eb"), 1.7));
+        pasteHereItem.setOnAction(ev -> onPasteHere.run());
+
+        gridContextMenu.getItems().addAll(newFolderItem, pasteHereItem);
 
         gridPane.setOnMouseClicked(e -> {
             gridContextMenu.hide();
@@ -84,6 +118,9 @@ public final class DriveGridView {
             if (!canInteract.getAsBoolean() || e.getTarget() != gridPane) {
                 return;
             }
+            boolean pasteAvailable = canPasteHere.getAsBoolean();
+            pasteHereItem.setVisible(pasteAvailable);
+            pasteHereItem.setDisable(!pasteAvailable);
             gridContextMenu.show(gridPane, e.getScreenX(), e.getScreenY());
             e.consume();
         });
@@ -113,6 +150,11 @@ public final class DriveGridView {
 
     public DriveItem getSelectedItem() {
         return hasSelection() ? items.get(selectedIndex) : null;
+    }
+
+    public void setCutItemId(ItemId cutItemId) {
+        this.cutItemId = cutItemId;
+        updateCardSelectionStyles();
     }
 
     public void render(List<DriveItem> visibleItems, boolean isLoggedIn) {
@@ -188,9 +230,21 @@ public final class DriveGridView {
 
     private void updateCardSelectionStyles() {
         for (int i = 0; i < cardNodes.size(); i++) {
-            cardNodes.get(i).setStyle(i == selectedIndex ? UiStyles.CARD_SELECTED_STYLE : UiStyles.CARD_BASE_STYLE);
+            VBox card = cardNodes.get(i);
+            DriveItem item = items.get(i);
+            boolean selected = (i == selectedIndex);
+            boolean cut = Objects.equals(cutItemId, item.id());
+            card.setStyle(cardStyleFor(selected, cut));
+            card.setOpacity(cut ? 0.55 : 1.0);
         }
         onSelectionChanged.accept(hasSelection());
+    }
+
+    private String cardStyleFor(boolean selected, boolean cut) {
+        if (cut) {
+            return selected ? UiStyles.CARD_CUT_SELECTED_STYLE : UiStyles.CARD_CUT_STYLE;
+        }
+        return selected ? UiStyles.CARD_SELECTED_STYLE : UiStyles.CARD_BASE_STYLE;
     }
 
     private int calculateGridColumns() {
@@ -259,19 +313,24 @@ public final class DriveGridView {
         card.setPadding(new Insets(12));
         card.setAlignment(Pos.TOP_LEFT);
 
-        card.setStyle(index == selectedIndex ? UiStyles.CARD_SELECTED_STYLE : UiStyles.CARD_BASE_STYLE);
+        boolean initialCut = Objects.equals(cutItemId, item.id());
+        card.setStyle(cardStyleFor(index == selectedIndex, initialCut));
+        card.setOpacity(initialCut ? 0.55 : 1.0);
+
         card.setOnMouseEntered(e -> {
-            if (index != selectedIndex) {
+            if (index != selectedIndex && !Objects.equals(cutItemId, item.id())) {
                 card.setStyle(UiStyles.CARD_HOVER_STYLE);
             }
         });
         card.setOnMouseExited(e -> card.setStyle(
-                index == selectedIndex ? UiStyles.CARD_SELECTED_STYLE : UiStyles.CARD_BASE_STYLE));
+                cardStyleFor(index == selectedIndex, Objects.equals(cutItemId, item.id()))));
 
-        String hint = item.isNavigable() ? "\nKliknij lub naciśnij Enter, aby otworzyć" : "";
+        String hint = item.isNavigable()
+                ? "\nKliknij lub naciśnij Enter, aby otworzyć • Przeciągnij, aby przenieść"
+                : "\nPrzeciągnij na folder lub pasek ścieżki, aby przenieść";
         card.setOnMouseClicked(e -> {
             gridContextMenu.hide();
-            if (e.getButton() != MouseButton.PRIMARY || e.getClickCount() != 1) {
+            if (e.getButton() != MouseButton.PRIMARY || e.getClickCount() != 1 || !e.isStillSincePress()) {
                 return;
             }
             if (item.isNavigable()) {
@@ -280,6 +339,63 @@ public final class DriveGridView {
                 selectCard(index);
             }
         });
+
+        // Drag source (any file or folder can be dragged to move)
+        card.setOnDragDetected(e -> {
+            if (!canInteract.getAsBoolean()) {
+                return;
+            }
+            Dragboard db = card.startDragAndDrop(TransferMode.MOVE);
+            ClipboardContent content = new ClipboardContent();
+            content.put(UiStyles.DRAG_ITEM_FORMAT, item.id().value());
+            content.putString(item.name());
+            db.setContent(content);
+
+            SnapshotParameters params = new SnapshotParameters();
+            params.setFill(Color.TRANSPARENT);
+            WritableImage snapshot = card.snapshot(params, null);
+            db.setDragView(snapshot, snapshot.getWidth() / 2.0, snapshot.getHeight() / 2.0);
+            card.setOpacity(0.45);
+            e.consume();
+        });
+        card.setOnDragDone(e -> {
+            boolean isCut = Objects.equals(cutItemId, item.id());
+            card.setOpacity(isCut ? 0.55 : 1.0);
+            e.consume();
+        });
+
+        // Drop target (folder cards accept dragged items)
+        if (item.isNavigable()) {
+            card.setOnDragOver(e -> {
+                Dragboard db = e.getDragboard();
+                if (db.hasContent(UiStyles.DRAG_ITEM_FORMAT)) {
+                    ItemId draggedId = new ItemId(String.valueOf(db.getContent(UiStyles.DRAG_ITEM_FORMAT)));
+                    if (canDropItemToFolder.test(draggedId, item.id())) {
+                        e.acceptTransferModes(TransferMode.MOVE);
+                        card.setStyle(UiStyles.CARD_DROP_TARGET_STYLE);
+                    }
+                }
+                e.consume();
+            });
+            card.setOnDragExited(e -> {
+                card.setStyle(cardStyleFor(index == selectedIndex, Objects.equals(cutItemId, item.id())));
+                e.consume();
+            });
+            card.setOnDragDropped(e -> {
+                Dragboard db = e.getDragboard();
+                boolean success = false;
+                if (db.hasContent(UiStyles.DRAG_ITEM_FORMAT)) {
+                    ItemId draggedId = new ItemId(String.valueOf(db.getContent(UiStyles.DRAG_ITEM_FORMAT)));
+                    if (canDropItemToFolder.test(draggedId, item.id())) {
+                        onDropItemToFolder.accept(draggedId, item.id());
+                        success = true;
+                    }
+                }
+                card.setStyle(cardStyleFor(index == selectedIndex, Objects.equals(cutItemId, item.id())));
+                e.setDropCompleted(success);
+                e.consume();
+            });
+        }
 
         ContextMenu cardMenu = createCardContextMenu(item);
         card.setOnContextMenuRequested(e -> {
@@ -306,6 +422,12 @@ public final class DriveGridView {
             openItem.setOnAction(e -> onEnterFolder.accept(item.id()));
             menu.getItems().addAll(openItem, new SeparatorMenuItem());
         }
+        MenuItem moveItem = new MenuItem("Przenieś do...", LucideIcon.FOLDER_INPUT.create(14, Color.web("#2563eb"), 1.6));
+        moveItem.setOnAction(e -> onMove.accept(item));
+
+        MenuItem cutItem = new MenuItem("Wytnij (Ctrl+X)", LucideIcon.SCISSORS.create(14, Color.web("#334155"), 1.6));
+        cutItem.setOnAction(e -> onCut.accept(item));
+
         MenuItem renameItem = new MenuItem("Zmień nazwę", LucideIcon.PENCIL.create(14, Color.web("#334155"), 1.6));
         renameItem.setOnAction(e -> onRename.accept(item));
 
@@ -314,7 +436,7 @@ public final class DriveGridView {
                 LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
         trashItem.setOnAction(e -> onMoveToTrash.accept(item));
 
-        menu.getItems().addAll(renameItem, trashItem);
+        menu.getItems().addAll(moveItem, cutItem, renameItem, new SeparatorMenuItem(), trashItem);
         return menu;
     }
 }

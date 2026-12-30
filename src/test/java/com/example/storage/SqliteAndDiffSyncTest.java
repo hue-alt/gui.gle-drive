@@ -245,6 +245,11 @@ class SqliteAndDiffSyncTest {
         }
 
         @Override
+        public DriveItem move(AccountId accountId, ItemId itemId, ItemId previousParentId, ItemId targetParentId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void moveToTrash(AccountId accountId, ItemId itemId) {
             throw new UnsupportedOperationException();
         }

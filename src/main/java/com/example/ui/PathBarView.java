@@ -1,5 +1,6 @@
 package com.example.ui;
 
+import com.example.core.DriveHierarchy;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
 import javafx.geometry.Insets;
@@ -8,11 +9,15 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.paint.Color;
 
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
 public final class PathBarView {
@@ -21,18 +26,26 @@ public final class PathBarView {
     private final Button forwardButton;
     private final HBox breadcrumbBox;
     private final Button newFolderButton;
+    private final Button moveButton;
     private final Button renameButton;
     private final Button trashButton;
     private final Consumer<ItemId> onEnterFolder;
+    private final BiPredicate<ItemId, ItemId> canDropItemToFolder;
+    private final BiConsumer<ItemId, ItemId> onDropItemToFolder;
 
     public PathBarView(
             Runnable onBack,
             Runnable onForward,
             Consumer<ItemId> onEnterFolder,
             Runnable onNewFolder,
+            Runnable onMove,
             Runnable onRename,
-            Runnable onMoveToTrash) {
+            Runnable onMoveToTrash,
+            BiPredicate<ItemId, ItemId> canDropItemToFolder,
+            BiConsumer<ItemId, ItemId> onDropItemToFolder) {
         this.onEnterFolder = onEnterFolder;
+        this.canDropItemToFolder = canDropItemToFolder;
+        this.onDropItemToFolder = onDropItemToFolder;
 
         backButton = new Button("", LucideIcon.ARROW_LEFT.create(15, Color.web("#334155"), 1.6));
         backButton.setTooltip(new Tooltip("Wstecz"));
@@ -68,6 +81,15 @@ public final class PathBarView {
                 "-fx-background-color: #eff6ff; -fx-text-fill: #1d4ed8; -fx-border-color: #93c5fd; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
         newFolderButton.setOnAction(e -> onNewFolder.run());
 
+        moveButton = new Button("Przenieś", LucideIcon.FOLDER_INPUT.create(14, Color.web("#334155"), 1.7));
+        moveButton.setGraphicTextGap(6);
+        moveButton.setTooltip(new Tooltip("Przenieś zaznaczony element do innego folderu (Ctrl+M)"));
+        UiStyles.styleModernButton(
+                moveButton,
+                "-fx-background-color: #ffffff; -fx-text-fill: #1e293b; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;",
+                "-fx-background-color: #eff6ff; -fx-text-fill: #1d4ed8; -fx-border-color: #93c5fd; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
+        moveButton.setOnAction(e -> onMove.run());
+
         renameButton = new Button("Zmień nazwę", LucideIcon.PENCIL.create(14, Color.web("#334155"), 1.7));
         renameButton.setGraphicTextGap(6);
         renameButton.setTooltip(new Tooltip("Zmień nazwę zaznaczonego elementu"));
@@ -86,7 +108,7 @@ public final class PathBarView {
                 "-fx-background-color: #fef2f2; -fx-text-fill: #b91c1c; -fx-border-color: #f87171; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
         trashButton.setOnAction(e -> onMoveToTrash.run());
 
-        HBox actionsBar = new HBox(6, newFolderButton, renameButton, trashButton);
+        HBox actionsBar = new HBox(6, newFolderButton, moveButton, renameButton, trashButton);
         actionsBar.setAlignment(Pos.CENTER_RIGHT);
 
         root = new HBox(6, backButton, forwardButton, pathScroll, actionsBar);
@@ -105,8 +127,9 @@ public final class PathBarView {
         boolean atRoot = currentId.equals(ItemId.root());
 
         Button rootButton = createBreadcrumbButton(
-                "Mój dysk",
+                DriveHierarchy.ROOT_LABEL,
                 LucideIcon.HOME.create(14, Color.web("#475569"), 1.6),
+                ItemId.root(),
                 atRoot);
         rootButton.setOnAction(e -> onEnterFolder.accept(ItemId.root()));
         breadcrumbBox.getChildren().add(rootButton);
@@ -117,7 +140,7 @@ public final class PathBarView {
 
             breadcrumbBox.getChildren().add(LucideIcon.CHEVRON_RIGHT.create(14, Color.web("#94a3b8"), 1.6));
 
-            Button crumb = createBreadcrumbButton(folder.name(), null, isCurrent);
+            Button crumb = createBreadcrumbButton(folder.name(), null, folder.id(), isCurrent);
             if (!isCurrent) {
                 ItemId targetId = folder.id();
                 crumb.setOnAction(e -> onEnterFolder.accept(targetId));
@@ -131,25 +154,60 @@ public final class PathBarView {
 
     public void updateActionButtonsState(boolean isLoggedIn, boolean hasSelection, boolean isBusy) {
         newFolderButton.setDisable(!isLoggedIn || isBusy);
+        moveButton.setDisable(!hasSelection || isBusy);
         renameButton.setDisable(!hasSelection || isBusy);
         trashButton.setDisable(!hasSelection || isBusy);
     }
 
-    private Button createBreadcrumbButton(String label, Node graphic, boolean isCurrent) {
+    private Button createBreadcrumbButton(String label, Node graphic, ItemId folderId, boolean isCurrent) {
         Button button = graphic != null ? new Button(label, graphic) : new Button(label);
         button.setGraphicTextGap(6);
         button.setFocusTraversable(false);
+        String baseStyle;
         if (isCurrent) {
-            button.setStyle(
-                    "-fx-background-color: transparent; -fx-text-fill: #0f172a; -fx-font-weight: 700; -fx-font-size: 13px; -fx-padding: 4 8 4 8;");
+            baseStyle = "-fx-background-color: transparent; -fx-text-fill: #0f172a; -fx-font-weight: 700; -fx-font-size: 13px; -fx-padding: 4 8 4 8;";
+            button.setStyle(baseStyle);
             button.setDisable(false);
         } else {
-            String base = "-fx-background-color: transparent; -fx-text-fill: #475569; -fx-font-weight: 500; -fx-font-size: 13px; -fx-padding: 4 8 4 8; -fx-background-radius: 6; -fx-cursor: hand;";
-            String hover = "-fx-background-color: #e2e8f0; -fx-text-fill: #0f172a; -fx-font-weight: 500; -fx-font-size: 13px; -fx-padding: 4 8 4 8; -fx-background-radius: 6; -fx-cursor: hand;";
-            button.setStyle(base);
-            button.setOnMouseEntered(e -> button.setStyle(hover));
-            button.setOnMouseExited(e -> button.setStyle(base));
+            baseStyle = "-fx-background-color: transparent; -fx-text-fill: #475569; -fx-font-weight: 500; -fx-font-size: 13px; -fx-padding: 4 8 4 8; -fx-background-radius: 6; -fx-cursor: hand;";
+            String hoverStyle = "-fx-background-color: #e2e8f0; -fx-text-fill: #0f172a; -fx-font-weight: 500; -fx-font-size: 13px; -fx-padding: 4 8 4 8; -fx-background-radius: 6; -fx-cursor: hand;";
+            button.setStyle(baseStyle);
+            button.setOnMouseEntered(e -> button.setStyle(hoverStyle));
+            button.setOnMouseExited(e -> button.setStyle(baseStyle));
         }
+        installDropTarget(button, folderId, baseStyle);
         return button;
+    }
+
+    private void installDropTarget(Button button, ItemId targetFolderId, String baseStyle) {
+        button.setOnDragOver(e -> {
+            Dragboard db = e.getDragboard();
+            if (db.hasContent(UiStyles.DRAG_ITEM_FORMAT)) {
+                ItemId draggedId = new ItemId(String.valueOf(db.getContent(UiStyles.DRAG_ITEM_FORMAT)));
+                if (canDropItemToFolder.test(draggedId, targetFolderId)) {
+                    e.acceptTransferModes(TransferMode.MOVE);
+                    button.setStyle(UiStyles.BREADCRUMB_DROP_TARGET_STYLE);
+                }
+            }
+            e.consume();
+        });
+        button.setOnDragExited(e -> {
+            button.setStyle(baseStyle);
+            e.consume();
+        });
+        button.setOnDragDropped(e -> {
+            Dragboard db = e.getDragboard();
+            boolean success = false;
+            if (db.hasContent(UiStyles.DRAG_ITEM_FORMAT)) {
+                ItemId draggedId = new ItemId(String.valueOf(db.getContent(UiStyles.DRAG_ITEM_FORMAT)));
+                if (canDropItemToFolder.test(draggedId, targetFolderId)) {
+                    onDropItemToFolder.accept(draggedId, targetFolderId);
+                    success = true;
+                }
+            }
+            button.setStyle(baseStyle);
+            e.setDropCompleted(success);
+            e.consume();
+        });
     }
 }
