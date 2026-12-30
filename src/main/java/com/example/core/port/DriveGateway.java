@@ -13,7 +13,9 @@ public interface DriveGateway {
     List<DriveItem> fetchAllMetadata(AccountId accountId);
     DriveItem createFolder(AccountId accountId, ItemId parentId, String name);
     DriveItem rename(AccountId accountId, ItemId itemId, String newName);
-    DriveItem move(AccountId accountId, ItemId itemId, ItemId previousParentId, ItemId targetParentId);
+    default DriveItem move(AccountId accountId, ItemId itemId, ItemId previousParentId, ItemId targetParentId) {
+        throw new UnsupportedOperationException("move is not supported by " + getClass().getSimpleName());
+    }
     default DriveItem move(AccountId accountId, ItemId itemId, ItemId targetParentId) {
         return move(accountId, itemId, null, targetParentId);
     }
