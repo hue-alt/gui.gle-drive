@@ -80,6 +80,7 @@ public final class DriveGridView implements DriveItemsView {
 
     public DriveGridView(
             Consumer<ItemId> onEnterFolder,
+            Consumer<DriveItem> onOpenFile,
             Runnable onUploadFiles,
             Runnable onUploadFolder,
             Runnable onNewFolder,

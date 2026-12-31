@@ -70,6 +70,7 @@ public final class DriveListView implements DriveItemsView {
 
     public DriveListView(
             Consumer<ItemId> onEnterFolder,
+            Consumer<DriveItem> onOpenFile,
             Runnable onUploadFiles,
             Runnable onUploadFolder,
             Runnable onNewFolder,

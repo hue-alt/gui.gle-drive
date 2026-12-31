@@ -8,6 +8,8 @@ import com.example.core.LocalUploadPlanner;
 import com.example.core.LocalUploadPlanner.PlannedFile;
 import com.example.core.LocalUploadPlanner.PlannedFolder;
 import com.example.core.LocalUploadPlanner.UploadPlan;
+import com.example.core.exception.DriveException;
+import com.example.core.exception.WorkspaceExportException;
 import com.example.core.port.DriveGateway;
 import com.example.google.GoogleAuthService;
 import com.example.model.AccountId;
