@@ -76,6 +76,14 @@ public final class DriveKeyHandler {
                 controller.pasteClipboardIntoCurrentFolder();
                 yield true;
             }
+            case U -> {
+                if (event.isShiftDown()) {
+                    controller.promptUploadFolder();
+                } else {
+                    controller.promptUploadFiles();
+                }
+                yield true;
+            }
             default -> false;
         };
     }

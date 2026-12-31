@@ -9,6 +9,8 @@ import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
 import com.google.api.client.googleapis.json.GoogleJsonResponseException;
+import com.google.api.client.googleapis.media.MediaHttpUploader;
+import com.google.api.client.http.FileContent;
 import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.model.About;
 import com.google.api.services.drive.model.Change;
@@ -17,6 +19,9 @@ import com.google.api.services.drive.model.File;
 import com.google.api.services.drive.model.FileList;
 
 import java.io.IOException;
+import java.net.URLConnection;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +33,7 @@ public class GoogleDriveGateway implements DriveGateway {
     private static final String LIST_FIELDS = "nextPageToken,files(" + FILE_FIELDS + ")";
     private static final String CHANGES_FIELDS = "nextPageToken,newStartPageToken,changes(fileId,removed,file(" + FILE_FIELDS + "))";
     private static final String ABOUT_FIELDS = "user(emailAddress,displayName,photoLink),storageQuota(limit,usage)";
+    private static final String DEFAULT_UPLOAD_MIME_TYPE = "application/octet-stream";
     private static final int PAGE_SIZE = 1000;
 
     private final Function<AccountId, Drive> clientProvider;
@@ -225,6 +231,84 @@ public class GoogleDriveGateway implements DriveGateway {
         } catch (IOException e) {
             throw new DriveSyncException("Failed to copy item " + itemId.value() + " on Google Drive", e);
         }
+    }
+
+    @Override
+    public DriveItem uploadFile(
+            AccountId accountId,
+            ItemId parentId,
+            Path localFile,
+            UploadProgressListener progressListener) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(parentId, "parentId must not be null");
+        Objects.requireNonNull(localFile, "localFile must not be null");
+        if (!Files.isRegularFile(localFile) || !Files.isReadable(localFile)) {
+            throw new IllegalArgumentException("File does not exist or cannot be read: " + localFile);
+        }
+
+        String fileName = localFile.getFileName().toString();
+        Drive drive = clientProvider.apply(accountId);
+        try {
+            long totalBytes = Files.size(localFile);
+            String mimeType = detectMimeType(localFile);
+
+            File metadata = new File()
+                    .setName(fileName)
+                    .setParents(List.of(parentId.value()));
+            FileContent mediaContent = new FileContent(mimeType, localFile.toFile());
+
+            Drive.Files.Create createRequest = drive.files()
+                    .create(metadata, mediaContent)
+                    .setSupportsAllDrives(true)
+                    .setFields(FILE_FIELDS);
+
+            MediaHttpUploader uploader = createRequest.getMediaHttpUploader();
+            uploader.setDirectUploadEnabled(false);
+            uploader.setChunkSize(chooseChunkSize(totalBytes));
+            if (progressListener != null) {
+                uploader.setProgressListener(u -> {
+                    switch (u.getUploadState()) {
+                        case INITIATION_COMPLETE -> progressListener.onProgress(0L, totalBytes);
+                        case MEDIA_IN_PROGRESS -> progressListener.onProgress(
+                                Math.min(u.getNumBytesUploaded(), totalBytes), totalBytes);
+                        case MEDIA_COMPLETE -> progressListener.onProgress(totalBytes, totalBytes);
+                        default -> {
+                        }
+                    }
+                });
+            }
+
+            File created = createRequest.execute();
+            return GoogleDriveMapper.toDriveItem(accountId, created);
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to upload file '" + fileName + "' to Google Drive", e);
+        }
+    }
+
+    private static String detectMimeType(Path localFile) {
+        try {
+            String probed = Files.probeContentType(localFile);
+            if (probed != null && !probed.isBlank()) {
+                return probed;
+            }
+        } catch (IOException ignored) {
+        }
+        String guessed = URLConnection.guessContentTypeFromName(localFile.getFileName().toString());
+        return (guessed != null && !guessed.isBlank()) ? guessed : DEFAULT_UPLOAD_MIME_TYPE;
+    }
+
+    private static int chooseChunkSize(long totalBytes) {
+        int minChunk = MediaHttpUploader.MINIMUM_CHUNK_SIZE;
+        if (totalBytes <= 4L * 1024 * 1024) {
+            return minChunk;
+        }
+        if (totalBytes <= 32L * 1024 * 1024) {
+            return 4 * minChunk;
+        }
+        if (totalBytes <= 128L * 1024 * 1024) {
+            return 16 * minChunk;
+        }
+        return MediaHttpUploader.DEFAULT_CHUNK_SIZE;
     }
 
     @Override

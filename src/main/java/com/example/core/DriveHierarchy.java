@@ -16,9 +16,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Pure domain helpers for folder hierarchy navigation, move validation, and optimistic updates.
- */
+//Pure domain helpers for folder hierarchy navigation, move validation, and optimistic updates
+
 public final class DriveHierarchy {
     public static final String ROOT_LABEL = "Mój dysk";
 
