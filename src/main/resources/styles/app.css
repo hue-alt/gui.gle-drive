@@ -130,3 +130,22 @@
 .drive-table .filler {
     -fx-background-color: #f8fafc;
 }
+
+.upload-progress-bar {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.upload-progress-bar > .track {
+    -fx-background-color: #e2e8f0;
+    -fx-background-insets: 0;
+    -fx-background-radius: 999;
+}
+
+.upload-progress-bar > .bar {
+    -fx-background-color: #2563eb;
+    -fx-background-insets: 0;
+    -fx-background-radius: 999;
+    -fx-padding: 4px;
+}

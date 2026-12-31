@@ -68,6 +68,7 @@ public final class DriveGridView implements DriveItemsView {
 
     public DriveGridView(
             Consumer<ItemId> onEnterFolder,
+            Runnable onUploadFile,
             Runnable onNewFolder,
             Consumer<DriveItem> onMove,
             Consumer<DriveItem> onCopy,
@@ -104,6 +105,11 @@ public final class DriveGridView implements DriveItemsView {
         gridPane.setAlignment(Pos.TOP_LEFT);
 
         gridContextMenu = new ContextMenu();
+        MenuItem uploadFileItem = new MenuItem(
+                "Wyślij plik... (Ctrl+U)",
+                LucideIcon.UPLOAD.create(14, Color.web("#2563eb"), 1.7));
+        uploadFileItem.setOnAction(ev -> onUploadFile.run());
+
         MenuItem newFolderItem = new MenuItem(
                 "Nowy folder",
                 LucideIcon.FOLDER_PLUS.create(14, Color.web("#2563eb"), 1.7));
@@ -114,7 +120,7 @@ public final class DriveGridView implements DriveItemsView {
                 LucideIcon.CLIPBOARD_PASTE.create(14, Color.web("#2563eb"), 1.7));
         pasteHereItem.setOnAction(ev -> onPasteHere.run());
 
-        gridContextMenu.getItems().addAll(newFolderItem, pasteHereItem);
+        gridContextMenu.getItems().addAll(uploadFileItem, newFolderItem, pasteHereItem);
 
         gridPane.setOnMouseClicked(e -> {
             gridContextMenu.hide();

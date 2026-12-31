@@ -8,11 +8,17 @@ import com.example.core.port.DriveGateway;
 import com.example.google.GoogleAuthService;
 import com.example.model.AccountId;
 import com.example.model.AccountProfile;
+import com.example.model.ByteSize;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
 import javafx.application.Platform;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.StackPane;
+import javafx.stage.Window;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -20,6 +26,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 
 //Coordinates Drive state, navigation, search/filter/sort, view switching, clipboard, dialogs, and background gateway operations
@@ -42,6 +50,7 @@ public final class DriveBrowserController {
     private final DriveClipboard clipboard = new DriveClipboard();
 
     private DriveSession session;
+    private Path lastUploadDirectory;
     private boolean isLoggedIn = false;
     private boolean isBusy = false;
 
@@ -355,6 +364,22 @@ public final class DriveBrowserController {
         });
     }
 
+    public void promptUploadFile() {
+        if (!canInteract()) {
+            return;
+        }
+        Window owner = contentHost != null && contentHost.getScene() != null
+                ? contentHost.getScene().getWindow()
+                : null;
+        DriveDialogs.showUploadFileDialog(owner, lastUploadDirectory).ifPresent(selected -> {
+            Path parentDir = selected.getParent();
+            if (parentDir != null) {
+                lastUploadDirectory = parentDir;
+            }
+            uploadFile(selected);
+        });
+    }
+
     public void promptCreateFolder() {
         if (!canInteract()) {
             return;
@@ -491,6 +516,69 @@ public final class DriveBrowserController {
                 });
             } catch (RuntimeException e) {
                 Platform.runLater(() -> setBusy(false, "Błąd podczas kopiowania pliku: " + e.getMessage()));
+            }
+        });
+    }
+
+    private void uploadFile(Path localFile) {
+        if (!canInteract() || localFile == null) {
+            return;
+        }
+        String fileName = localFile.getFileName().toString();
+        long totalBytes;
+        try {
+            totalBytes = Files.size(localFile);
+        } catch (IOException e) {
+            statusBarView.setStatus("Nie można odczytać pliku \"" + fileName + "\": " + e.getMessage());
+            return;
+        }
+
+        ItemId parentId = session.getCurrentFolderId();
+        String totalFormatted = ByteSize.ofBytes(totalBytes).formatted();
+        double initialProgress = totalBytes == 0 ? ProgressBar.INDETERMINATE_PROGRESS : 0.0;
+        String initialMessage = totalBytes == 0
+                ? "Wysyłanie \"" + fileName + "\" (" + totalFormatted + ")..."
+                : "Wysyłanie \"" + fileName + "\" (0 B / " + totalFormatted + ")...";
+
+        setBusy(true, initialMessage);
+        statusBarView.setUploadProgress(initialProgress, initialMessage);
+
+        AtomicInteger lastPercent = new AtomicInteger(-1);
+        AtomicLong lastUpdateNanos = new AtomicLong(0L);
+
+        executor.submit(() -> {
+            try {
+                DriveItem uploaded = driveGateway.uploadFile(accountId, parentId, localFile, (uploadedBytes, total) -> {
+                    if (total <= 0) {
+                        return;
+                    }
+                    double ratio = Math.max(0.0, Math.min(1.0, (double) uploadedBytes / total));
+                    int percent = (int) Math.round(ratio * 100.0);
+                    long now = System.nanoTime();
+                    boolean isFinal = uploadedBytes >= total;
+                    boolean percentChanged = percent != lastPercent.get();
+                    boolean enoughTimePassed = (now - lastUpdateNanos.get()) >= 50_000_000L;
+                    if (!isFinal && (!percentChanged || !enoughTimePassed)) {
+                        return;
+                    }
+                    lastPercent.set(percent);
+                    lastUpdateNanos.set(now);
+                    String uploadedFormatted = ByteSize.ofBytes(Math.min(uploadedBytes, total)).formatted();
+                    String progressMessage = "Wysyłanie \"" + fileName + "\" (" + uploadedFormatted + " / " + totalFormatted + ")...";
+                    Platform.runLater(() -> statusBarView.setUploadProgress(ratio, progressMessage));
+                });
+                Platform.runLater(() -> {
+                    allItemsById.put(uploaded.id(), uploaded);
+                    refreshCurrentView();
+                    activeView.selectItemById(uploaded.id());
+                    statusBarView.hideUploadProgress();
+                    setBusy(false, "Wysłano plik: \"" + uploaded.name() + "\" (" + totalFormatted + ")");
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    statusBarView.hideUploadProgress();
+                    setBusy(false, "Błąd podczas wysyłania pliku \"" + fileName + "\": " + e.getMessage());
+                });
             }
         });
     }

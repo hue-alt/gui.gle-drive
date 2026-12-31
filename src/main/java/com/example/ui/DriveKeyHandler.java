@@ -76,6 +76,10 @@ public final class DriveKeyHandler {
                 controller.pasteClipboardIntoCurrentFolder();
                 yield true;
             }
+            case U -> {
+                controller.promptUploadFile();
+                yield true;
+            }
             default -> false;
         };
     }

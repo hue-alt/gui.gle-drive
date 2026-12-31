@@ -7,8 +7,13 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.TextInputDialog;
+import javafx.stage.FileChooser;
+import javafx.stage.Window;
 
+import java.io.File;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 
 public final class DriveDialogs {
@@ -71,5 +76,15 @@ public final class DriveDialogs {
         alert.setContentText(detail);
 
         return alert.showAndWait().filter(response -> response == trashConfirm).isPresent();
+    }
+
+    public static Optional<Path> showUploadFileDialog(Window owner, Path initialDirectory) {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Wybierz plik do wysłania");
+        if (initialDirectory != null && Files.isDirectory(initialDirectory)) {
+            chooser.setInitialDirectory(initialDirectory.toFile());
+        }
+        File selected = chooser.showOpenDialog(owner);
+        return selected != null ? Optional.of(selected.toPath()) : Optional.empty();
     }
 }
