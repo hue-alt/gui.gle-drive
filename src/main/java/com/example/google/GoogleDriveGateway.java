@@ -8,6 +8,7 @@ import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
+import com.example.model.MimeType;
 import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.model.About;
@@ -17,6 +18,10 @@ import com.google.api.services.drive.model.File;
 import com.google.api.services.drive.model.FileList;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,10 +50,7 @@ public class GoogleDriveGateway implements DriveGateway {
         Objects.requireNonNull(accountId, "accountId must not be null");
         Drive drive = clientProvider.apply(accountId);
         try {
-            About about = drive.about()
-                    .get()
-                    .setFields(ABOUT_FIELDS)
-                    .execute();
+            About about = drive.about().get().setFields(ABOUT_FIELDS).execute();
             return GoogleDriveMapper.toAccountProfile(accountId, about, Instant.now());
         } catch (IOException e) {
             throw new DriveSyncException("Failed to fetch Google Drive profile for account: " + accountId.value(), e);
@@ -63,15 +65,7 @@ public class GoogleDriveGateway implements DriveGateway {
         String pageToken = null;
         try {
             do {
-                FileList result = drive.files()
-                        .list()
-                        .setSpaces("drive")
-                        .setPageSize(PAGE_SIZE)
-                        .setPageToken(pageToken)
-                        .setSupportsAllDrives(true)
-                        .setIncludeItemsFromAllDrives(true)
-                        .setFields(LIST_FIELDS)
-                        .execute();
+                FileList result = drive.files().list().setSpaces("drive").setPageSize(PAGE_SIZE).setPageToken(pageToken).setSupportsAllDrives(true).setIncludeItemsFromAllDrives(true).setFields(LIST_FIELDS).execute();
 
                 List<File> files = result.getFiles();
                 if (files != null) {
@@ -95,16 +89,9 @@ public class GoogleDriveGateway implements DriveGateway {
             throw new IllegalArgumentException("Folder name must not be blank");
         }
         Drive drive = clientProvider.apply(accountId);
-        File metadata = new File()
-                .setName(name)
-                .setMimeType(GoogleDriveMapper.FOLDER_MIME_TYPE)
-                .setParents(List.of(parentId.value()));
+        File metadata = new File().setName(name).setMimeType(GoogleDriveMapper.FOLDER_MIME_TYPE).setParents(List.of(parentId.value()));
         try {
-            File created = drive.files()
-                    .create(metadata)
-                    .setSupportsAllDrives(true)
-                    .setFields(FILE_FIELDS)
-                    .execute();
+            File created = drive.files().create(metadata).setSupportsAllDrives(true).setFields(FILE_FIELDS).execute();
             return GoogleDriveMapper.toDriveItem(accountId, created);
         } catch (IOException e) {
             throw new DriveSyncException("Failed to create folder '" + name + "' on Google Drive", e);
@@ -121,11 +108,7 @@ public class GoogleDriveGateway implements DriveGateway {
         Drive drive = clientProvider.apply(accountId);
         File metadata = new File().setName(newName);
         try {
-            File updated = drive.files()
-                    .update(itemId.value(), metadata)
-                    .setSupportsAllDrives(true)
-                    .setFields(FILE_FIELDS)
-                    .execute();
+            File updated = drive.files().update(itemId.value(), metadata).setSupportsAllDrives(true).setFields(FILE_FIELDS).execute();
             return GoogleDriveMapper.toDriveItem(accountId, updated);
         } catch (IOException e) {
             throw new DriveSyncException("Failed to rename item " + itemId.value() + " on Google Drive", e);
@@ -144,11 +127,7 @@ public class GoogleDriveGateway implements DriveGateway {
         try {
             if (previousParentId != null) {
                 if (previousParentId.equals(targetParentId)) {
-                    File current = drive.files()
-                            .get(itemId.value())
-                            .setSupportsAllDrives(true)
-                            .setFields(FILE_FIELDS)
-                            .execute();
+                    File current = drive.files().get(itemId.value()).setSupportsAllDrives(true).setFields(FILE_FIELDS).execute();
                     return GoogleDriveMapper.toDriveItem(accountId, current);
                 }
                 try {
@@ -175,11 +154,7 @@ public class GoogleDriveGateway implements DriveGateway {
             ItemId itemId,
             String removeParents,
             String addParent) throws IOException {
-        Drive.Files.Update update = drive.files()
-                .update(itemId.value(), new File())
-                .setAddParents(addParent)
-                .setSupportsAllDrives(true)
-                .setFields(FILE_FIELDS);
+        Drive.Files.Update update = drive.files().update(itemId.value(), new File()).setAddParents(addParent).setSupportsAllDrives(true).setFields(FILE_FIELDS);
         if (removeParents != null && !removeParents.isBlank()) {
             update.setRemoveParents(removeParents);
         }
@@ -188,18 +163,12 @@ public class GoogleDriveGateway implements DriveGateway {
     }
 
     private String fetchParentsCsv(Drive drive, ItemId itemId, String targetParentValue) throws IOException {
-        File existing = drive.files()
-                .get(itemId.value())
-                .setSupportsAllDrives(true)
-                .setFields("parents")
-                .execute();
+        File existing = drive.files().get(itemId.value()).setSupportsAllDrives(true).setFields("parents").execute();
         List<String> parents = existing.getParents();
         if (parents == null || parents.isEmpty()) {
             return null;
         }
-        List<String> toRemove = parents.stream()
-                .filter(p -> p != null && !p.isBlank() && !p.equals(targetParentValue))
-                .toList();
+        List<String> toRemove = parents.stream().filter(p -> p != null && !p.isBlank() && !p.equals(targetParentValue)).toList();
         return toRemove.isEmpty() ? null : String.join(",", toRemove);
     }
 
@@ -216,11 +185,7 @@ public class GoogleDriveGateway implements DriveGateway {
             metadata.setParents(List.of(targetParentId.value()));
         }
         try {
-            File copied = drive.files()
-                    .copy(itemId.value(), metadata)
-                    .setSupportsAllDrives(true)
-                    .setFields(FILE_FIELDS)
-                    .execute();
+            File copied = drive.files().copy(itemId.value(), metadata).setSupportsAllDrives(true).setFields(FILE_FIELDS).execute();
             return GoogleDriveMapper.toDriveItem(accountId, copied);
         } catch (IOException e) {
             throw new DriveSyncException("Failed to copy item " + itemId.value() + " on Google Drive", e);
@@ -234,11 +199,7 @@ public class GoogleDriveGateway implements DriveGateway {
         Drive drive = clientProvider.apply(accountId);
         File metadata = new File().setTrashed(true);
         try {
-            drive.files()
-                    .update(itemId.value(), metadata)
-                    .setSupportsAllDrives(true)
-                    .setFields("id,trashed")
-                    .execute();
+            drive.files().update(itemId.value(), metadata).setSupportsAllDrives(true).setFields("id,trashed").execute();
         } catch (IOException e) {
             throw new DriveSyncException("Failed to move item " + itemId.value() + " to trash on Google Drive", e);
         }
@@ -265,8 +226,7 @@ public class GoogleDriveGateway implements DriveGateway {
         List<DriveItem> upsertedItems = new ArrayList<>();
         List<ItemId> removedItemIds = new ArrayList<>();
         try {
-            ChangeList result = drive.changes().list(pageToken).setSpaces("drive").setPageSize(PAGE_SIZE).setIncludeRemoved(true).setSupportsAllDrives(true)
-                    .setIncludeItemsFromAllDrives(true).setFields(CHANGES_FIELDS).execute();
+            ChangeList result = drive.changes().list(pageToken).setSpaces("drive").setPageSize(PAGE_SIZE).setIncludeRemoved(true).setSupportsAllDrives(true).setIncludeItemsFromAllDrives(true).setFields(CHANGES_FIELDS).execute();
             List<Change> changes = result.getChanges();
             if (changes != null) {
                 for (Change change : changes) {
@@ -282,6 +242,58 @@ public class GoogleDriveGateway implements DriveGateway {
             return new PageChanges(new SyncChanges(upsertedItems, removedItemIds), result.getNextPageToken(), result.getNewStartPageToken());
         } catch (IOException e) {
             throw new DriveSyncException("Failed to fetch Google Drive changes for account: " + accountId.value(), e);
+        }
+    }
+
+    @Override
+    public void downloadFile(AccountId accountId, ItemId itemId, Path targetPath) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Objects.requireNonNull(targetPath, "targetPath must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        Path tempFile = targetPath.resolveSibling(targetPath.getFileName().toString() + ".part");
+        try {
+            Path parent = targetPath.toAbsolutePath().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            try (OutputStream out = Files.newOutputStream(tempFile)) {
+                drive.files().get(itemId.value()).setSupportsAllDrives(true).executeMediaAndDownloadTo(out);
+            }
+            Files.move(tempFile, targetPath, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            deleteQuietly(tempFile);
+            throw new DriveSyncException("Failed to download file " + itemId.value() + " from Google Drive", e);
+        }
+    }
+
+    @Override
+    public void exportFile(AccountId accountId, ItemId itemId, MimeType exportMimeType, Path targetPath) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Objects.requireNonNull(exportMimeType, "exportMimeType must not be null");
+        Objects.requireNonNull(targetPath, "targetPath must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        Path tempFile = targetPath.resolveSibling(targetPath.getFileName().toString() + ".part");
+        try {
+            Path parent = targetPath.toAbsolutePath().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            try (OutputStream out = Files.newOutputStream(tempFile)) {
+                drive.files().export(itemId.value(), exportMimeType.mimeType()).executeMediaAndDownloadTo(out);
+            }
+            Files.move(tempFile, targetPath, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            deleteQuietly(tempFile);
+            throw new DriveSyncException("Failed to export file " + itemId.value() + " from Google Drive", e);
+        }
+    }
+
+    private void deleteQuietly(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ignored) {
         }
     }
 }

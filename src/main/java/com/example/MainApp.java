@@ -68,6 +68,7 @@ public class MainApp extends Application {
 
         DriveGridView gridView = new DriveGridView(
                 controller::enterFolder,
+                controller::openItem,
                 controller::promptCreateFolder,
                 controller::promptMove,
                 controller::copyItemToClipboard,
@@ -84,6 +85,7 @@ public class MainApp extends Application {
 
         DriveListView listView = new DriveListView(
                 controller::enterFolder,
+                controller::openItem,
                 controller::promptCreateFolder,
                 controller::promptMove,
                 controller::copyItemToClipboard,

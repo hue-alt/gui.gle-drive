@@ -49,6 +49,7 @@ public final class DriveListView implements DriveItemsView {
     private final MenuItem pasteHereItem;
 
     private final Consumer<ItemId> onEnterFolder;
+    private final Consumer<DriveItem> onOpenFile;
     private final Consumer<DriveItem> onMove;
     private final Consumer<DriveItem> onCopy;
     private final Consumer<DriveItem> onDuplicate;
@@ -66,6 +67,7 @@ public final class DriveListView implements DriveItemsView {
 
     public DriveListView(
             Consumer<ItemId> onEnterFolder,
+            Consumer<DriveItem> onOpenFile,
             Runnable onNewFolder,
             Consumer<DriveItem> onMove,
             Consumer<DriveItem> onCopy,
@@ -80,6 +82,7 @@ public final class DriveListView implements DriveItemsView {
             Consumer<Boolean> onSelectionChanged,
             BooleanSupplier canInteract) {
         this.onEnterFolder = onEnterFolder;
+        this.onOpenFile = onOpenFile;
         this.onMove = onMove;
         this.onCopy = onCopy;
         this.onDuplicate = onDuplicate;
@@ -325,8 +328,12 @@ public final class DriveListView implements DriveItemsView {
                 return;
             }
             DriveItem item = row.getItem();
-            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && item.isNavigable()) {
-                onEnterFolder.accept(item.id());
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
+                if (item.isNavigable()) {
+                    onEnterFolder.accept(item.id());
+                } else {
+                    onOpenFile.accept(item);
+                }
             }
         });
 
@@ -412,6 +419,10 @@ public final class DriveListView implements DriveItemsView {
         if (item.isNavigable()) {
             MenuItem openItem = new MenuItem("Otwórz", LucideIcon.FOLDER.create(14, Color.web("#2563eb"), 1.6));
             openItem.setOnAction(e -> onEnterFolder.accept(item.id()));
+            menu.getItems().addAll(openItem, new SeparatorMenuItem());
+        } else {
+            MenuItem openItem = new MenuItem("Otwórz", LucideIcon.FILE.create(14, Color.web("#2563eb"), 1.6));
+            openItem.setOnAction(e -> onOpenFile.accept(item));
             menu.getItems().addAll(openItem, new SeparatorMenuItem());
         }
         MenuItem moveItem = new MenuItem("Przenieś do...",

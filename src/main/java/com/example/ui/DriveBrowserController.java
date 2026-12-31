@@ -4,15 +4,20 @@ import com.example.core.DriveFilterCriteria;
 import com.example.core.DriveFilterCriteria.SearchScope;
 import com.example.core.DriveHierarchy;
 import com.example.core.DriveSession;
+import com.example.core.exception.DriveException;
+import com.example.core.exception.WorkspaceExportException;
 import com.example.core.port.DriveGateway;
 import com.example.google.GoogleAuthService;
 import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
+import com.example.opener.ExternalAppLauncher;
+import com.example.opener.LocalFileMaterializer;
 import javafx.application.Platform;
 import javafx.scene.layout.StackPane;
 
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -40,6 +45,8 @@ public final class DriveBrowserController {
     private final Set<ItemId> folderIds = new HashSet<>();
     private final Set<ItemId> inFlightMoves = new HashSet<>();
     private final DriveClipboard clipboard = new DriveClipboard();
+    private final LocalFileMaterializer fileMaterializer;
+    private final ExternalAppLauncher appLauncher;
 
     private DriveSession session;
     private boolean isLoggedIn = false;
@@ -59,6 +66,8 @@ public final class DriveBrowserController {
         this.authService = authService;
         this.driveGateway = driveGateway;
         this.session = new DriveSession(accountId);
+        this.fileMaterializer = new LocalFileMaterializer(driveGateway, Path.of(".cache", "opened"));
+        this.appLauncher = new ExternalAppLauncher();
     }
 
     public void attachViews(
@@ -131,6 +140,40 @@ public final class DriveBrowserController {
             filterToolbarView.resetFilters();
         }
         refreshCurrentView();
+    }
+
+    public void openItem(DriveItem item) {
+        if (!canInteract() || item == null) {
+            return;
+        }
+        if (item.isNavigable()) {
+            enterFolder(item.id());
+            return;
+        }
+        statusBarView.setStatus("Otwieranie \"" + item.name() + "\"...");
+        Runnable task = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Path localFile = fileMaterializer.materialize(accountId, item);
+                    appLauncher.open(localFile);
+                    Platform.runLater(new Runnable() {
+                        @Override
+                        public void run() {
+                            statusBarView.setStatus("Otwarto \"" + item.name() + "\"");
+                        }
+                    });
+                } catch (WorkspaceExportException | DriveException e) {
+                    Platform.runLater(new Runnable() {
+                        @Override
+                        public void run() {
+                            statusBarView.setStatus("Nie udało się otworzyć \"" + item.name() + "\": " + e.getMessage());
+                        }
+                    });
+                }
+            }
+        };
+        executor.submit(task);
     }
 
     public boolean navigateBack() {
