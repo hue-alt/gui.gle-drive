@@ -130,3 +130,53 @@
 .drive-table .filler {
     -fx-background-color: #f8fafc;
 }
+
+.upload-progress-bar {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.upload-progress-bar > .track {
+    -fx-background-color: #e2e8f0;
+    -fx-background-insets: 0;
+    -fx-background-radius: 999;
+}
+
+.upload-progress-bar > .bar {
+    -fx-background-color: #2563eb;
+    -fx-background-insets: 0;
+    -fx-background-radius: 999;
+    -fx-padding: 4px;
+}
+
+.upload-menu-button {
+    -fx-background-color: #2563eb;
+    -fx-background-radius: 7;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+}
+
+.upload-menu-button:hover,
+.upload-menu-button:showing {
+    -fx-background-color: #1d4ed8;
+}
+
+.upload-menu-button > .label {
+    -fx-text-fill: #ffffff;
+    -fx-padding: 6 2 6 8;
+    -fx-graphic-text-gap: 0;
+}
+
+.upload-menu-button > .arrow-button {
+    -fx-padding: 6 7 6 2;
+    -fx-background-color: transparent;
+}
+
+.upload-menu-button > .arrow-button > .arrow {
+    -fx-background-color: #ffffff;
+}
+
+.upload-menu-button:disabled {
+    -fx-opacity: 0.45;
+}

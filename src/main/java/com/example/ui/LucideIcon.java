@@ -80,6 +80,10 @@ public enum LucideIcon {
                         "M12 10v6",
                         "M9 13h6",
                         "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"),
+        UPLOAD(
+                        "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
+                        "m17 8-5-5-5 5",
+                        "M12 3v12"),
         PENCIL(
                         "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
                         "m15 5 4 4"),
@@ -135,7 +139,9 @@ public enum LucideIcon {
                         "M11 12h4"),
         X(
                         "M18 6 6 18",
-                        "m6 6 12 12");
+                        "m6 6 12 12"),
+        CHECK(
+                        "M20 6 9 17l-5-5");
 
         private static final double VIEWBOX = 24.0;
         private static final double DEFAULT_STROKE_WIDTH = 1.0;

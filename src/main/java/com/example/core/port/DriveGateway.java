@@ -11,6 +11,11 @@ import java.nio.file.Path;
 import java.util.List;
 
 public interface DriveGateway {
+    @FunctionalInterface
+    interface UploadProgressListener {
+        void onProgress(long uploadedBytes, long totalBytes);
+    }
+
     AccountProfile fetchProfile(AccountId accountId);
     List<DriveItem> fetchAllMetadata(AccountId accountId);
     DriveItem createFolder(AccountId accountId, ItemId parentId, String name);
@@ -23,6 +28,13 @@ public interface DriveGateway {
     }
     default DriveItem copy(AccountId accountId, ItemId itemId, ItemId targetParentId, String newName) {
         throw new UnsupportedOperationException("copy is not supported by " + getClass().getSimpleName());
+    }
+    default DriveItem uploadFile(
+            AccountId accountId,
+            ItemId parentId,
+            Path localFile,
+            UploadProgressListener progressListener) {
+        throw new UnsupportedOperationException("uploadFile is not supported by " + getClass().getSimpleName());
     }
     void moveToTrash(AccountId accountId, ItemId itemId);
     String fetchStartPageToken(AccountId accountId);

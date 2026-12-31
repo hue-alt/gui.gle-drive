@@ -4,18 +4,28 @@ import com.example.core.DriveFilterCriteria;
 import com.example.core.DriveFilterCriteria.SearchScope;
 import com.example.core.DriveHierarchy;
 import com.example.core.DriveSession;
-import com.example.core.exception.DriveException;
-import com.example.core.exception.WorkspaceExportException;
+import com.example.core.LocalUploadPlanner;
+import com.example.core.LocalUploadPlanner.PlannedFile;
+import com.example.core.LocalUploadPlanner.PlannedFolder;
+import com.example.core.LocalUploadPlanner.UploadPlan;
 import com.example.core.port.DriveGateway;
 import com.example.google.GoogleAuthService;
 import com.example.model.AccountId;
 import com.example.model.AccountProfile;
+import com.example.model.ByteSize;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
 import com.example.opener.ExternalAppLauncher;
 import com.example.opener.LocalFileMaterializer;
 import javafx.application.Platform;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
+import javafx.scene.paint.Color;
+import javafx.stage.Window;
 
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -25,6 +35,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 
 //Coordinates Drive state, navigation, search/filter/sort, view switching, clipboard, dialogs, and background gateway operations
@@ -49,6 +61,7 @@ public final class DriveBrowserController {
     private final ExternalAppLauncher appLauncher;
 
     private DriveSession session;
+    private Path lastUploadDirectory;
     private boolean isLoggedIn = false;
     private boolean isBusy = false;
 
@@ -58,6 +71,8 @@ public final class DriveBrowserController {
     private DriveGridView gridView;
     private DriveListView listView;
     private StackPane contentHost;
+    private StackPane dropOverlay;
+    private Label dropOverlayLabel;
     private DriveItemsView activeView;
     private StatusBarView statusBarView;
 
@@ -87,7 +102,24 @@ public final class DriveBrowserController {
         this.activeView = gridView;
         this.statusBarView = statusBarView;
 
-        contentHost.getChildren().setAll(gridView.getRoot());
+        dropOverlayLabel = new Label("");
+        dropOverlayLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #1d4ed8;");
+        HBox dropBadge = new HBox(10, LucideIcon.UPLOAD.create(20, Color.web("#2563eb"), 1.9), dropOverlayLabel);
+        dropBadge.setAlignment(Pos.CENTER);
+        dropBadge.setPadding(new Insets(14, 22, 14, 22));
+        dropBadge.setMaxWidth(HBox.USE_PREF_SIZE);
+        dropBadge.setMaxHeight(HBox.USE_PREF_SIZE);
+        dropBadge.setStyle(
+                "-fx-background-color: #ffffff; -fx-border-color: #93c5fd; -fx-border-width: 1.5; -fx-border-radius: 12; -fx-background-radius: 12; -fx-effect: dropshadow(gaussian, rgba(37,99,235,0.22), 16, 0, 0, 4);");
+
+        dropOverlay = new StackPane(dropBadge);
+        dropOverlay.setMouseTransparent(true);
+        dropOverlay.setVisible(false);
+        dropOverlay.setStyle(
+                "-fx-background-color: rgba(37, 99, 235, 0.07); -fx-border-color: #2563eb; -fx-border-width: 2; -fx-border-style: dashed; -fx-border-radius: 10; -fx-background-radius: 10;");
+        StackPane.setMargin(dropOverlay, new Insets(8));
+
+        contentHost.getChildren().setAll(gridView.getRoot(), dropOverlay);
         filterToolbarView.setControlsDisabled(true);
     }
 
@@ -215,7 +247,7 @@ public final class DriveBrowserController {
         }
         DriveItem selected = activeView.getSelectedItem();
         activeView = target;
-        contentHost.getChildren().setAll(activeView.getRoot());
+        contentHost.getChildren().setAll(activeView.getRoot(), dropOverlay);
         activeView.setCutItemId(clipboard.getCutItemId());
         refreshCurrentView();
         if (selected != null) {
@@ -398,6 +430,40 @@ public final class DriveBrowserController {
         });
     }
 
+    public void promptUploadFiles() {
+        if (!canInteract()) {
+            return;
+        }
+        Window owner = contentHost != null && contentHost.getScene() != null
+                ? contentHost.getScene().getWindow()
+                : null;
+        List<Path> selected = DriveDialogs.showUploadFilesDialog(owner, lastUploadDirectory);
+        if (selected.isEmpty()) {
+            return;
+        }
+        Path parentDir = selected.getFirst().getParent();
+        if (parentDir != null) {
+            lastUploadDirectory = parentDir;
+        }
+        uploadPaths(selected);
+    }
+
+    public void promptUploadFolder() {
+        if (!canInteract()) {
+            return;
+        }
+        Window owner = contentHost != null && contentHost.getScene() != null
+                ? contentHost.getScene().getWindow()
+                : null;
+        DriveDialogs.showUploadFolderDialog(owner, lastUploadDirectory).ifPresent(selected -> {
+            Path parentDir = selected.getParent();
+            if (parentDir != null) {
+                lastUploadDirectory = parentDir;
+            }
+            uploadPaths(List.of(selected));
+        });
+    }
+
     public void promptCreateFolder() {
         if (!canInteract()) {
             return;
@@ -538,6 +604,293 @@ public final class DriveBrowserController {
         });
     }
 
+    public void showCurrentFolderDropOverlay() {
+        if (!canInteract() || dropOverlay == null) {
+            return;
+        }
+        String folderName = DriveHierarchy.folderDisplayName(session.getCurrentFolderId(), allItemsById);
+        dropOverlayLabel.setText("Upuść pliki lub foldery, aby wysłać do: \"" + folderName + "\"");
+        dropOverlay.setVisible(true);
+    }
+
+    public void hideExternalDropOverlay() {
+        if (dropOverlay != null && dropOverlay.isVisible()) {
+            dropOverlay.setVisible(false);
+        }
+    }
+
+    public void uploadDroppedPathsToCurrentFolder(List<Path> paths) {
+        hideExternalDropOverlay();
+        uploadPaths(paths, session.getCurrentFolderId());
+    }
+
+    public void uploadPathsToFolder(List<Path> paths, ItemId targetFolderId) {
+        hideExternalDropOverlay();
+        uploadPaths(paths, targetFolderId);
+    }
+
+    private void uploadPaths(List<Path> selectedPaths) {
+        uploadPaths(selectedPaths, session.getCurrentFolderId());
+    }
+
+    private void uploadPaths(List<Path> selectedPaths, ItemId targetParentId) {
+        if (!canInteract() || selectedPaths == null || selectedPaths.isEmpty() || targetParentId == null) {
+            return;
+        }
+        boolean targetIsRoot = targetParentId.equals(ItemId.root());
+        if (!targetIsRoot && !folderIds.contains(targetParentId)) {
+            statusBarView.setStatus("Nie można wysłać plików do wybranego folderu.");
+            return;
+        }
+        String targetFolderName = DriveHierarchy.folderDisplayName(targetParentId, allItemsById);
+        boolean appendTargetSuffix = !targetParentId.equals(session.getCurrentFolderId());
+        String scanMessage = "Skanowanie plików do wysłania...";
+        setBusy(true, scanMessage);
+        statusBarView.setUploadProgress(ProgressBar.INDETERMINATE_PROGRESS, scanMessage);
+
+        executor.submit(() -> {
+            UploadPlan plan = LocalUploadPlanner.plan(selectedPaths);
+            if (plan.isEmpty()) {
+                String message = plan.scanErrors().isEmpty()
+                        ? "Brak plików ani folderów do wysłania."
+                        : "Nie można wysłać zaznaczonych elementów: " + plan.scanErrors().getFirst();
+                Platform.runLater(() -> {
+                    statusBarView.hideUploadProgress();
+                    setBusy(false, message);
+                });
+                return;
+            }
+
+            int totalFolders = plan.folders().size();
+            int totalFiles = plan.files().size();
+            int totalOps = plan.totalItems();
+            long totalBytes = plan.totalBytes();
+            boolean singleFileOnly = totalFiles == 1 && totalFolders == 0;
+            String totalFormatted = ByteSize.ofBytes(totalBytes).formatted();
+
+            Map<Path, ItemId> remoteFolderIds = new HashMap<>();
+            Set<Path> failedFolderPaths = new HashSet<>();
+            int createdFolders = 0;
+            int uploadedFiles = 0;
+            int failedItems = plan.scanErrors().size();
+            String lastError = plan.scanErrors().isEmpty() ? null : plan.scanErrors().getLast();
+            long completedBytes = 0L;
+            int completedOps = 0;
+            ItemId lastTopLevelItemId = null;
+            DriveItem lastUploadedItem = null;
+
+            AtomicInteger lastPercent = new AtomicInteger(-1);
+            AtomicLong lastUpdateNanos = new AtomicLong(0L);
+
+            // Phase 1: create folders top-down so every child resolves its remote parentId.
+            for (int i = 0; i < totalFolders; i++) {
+                PlannedFolder folder = plan.folders().get(i);
+                if (folder.parentLocalPath() != null && failedFolderPaths.contains(folder.parentLocalPath())) {
+                    failedFolderPaths.add(folder.localPath());
+                    failedItems++;
+                    completedOps++;
+                    continue;
+                }
+
+                ItemId parentRemoteId = folder.parentLocalPath() == null
+                        ? targetParentId
+                        : remoteFolderIds.get(folder.parentLocalPath());
+                double progress = totalBytes > 0
+                        ? 0.0
+                        : (double) completedOps / Math.max(1, totalOps);
+                String folderMessage = "Tworzenie folderu (" + (i + 1) + "/" + totalFolders + "): \""
+                        + folder.name() + "\"...";
+                Platform.runLater(() -> statusBarView.setUploadProgress(progress, folderMessage));
+
+                try {
+                    DriveItem created = driveGateway.createFolder(accountId, parentRemoteId, folder.name());
+                    remoteFolderIds.put(folder.localPath(), created.id());
+                    createdFolders++;
+                    if (folder.parentLocalPath() == null) {
+                        lastTopLevelItemId = created.id();
+                    }
+                    Platform.runLater(() -> {
+                        allItemsById.put(created.id(), created);
+                        if (created.isNavigable() && !created.trashed()) {
+                            folderIds.add(created.id());
+                        }
+                    });
+                } catch (RuntimeException e) {
+                    failedFolderPaths.add(folder.localPath());
+                    failedItems++;
+                    lastError = e.getMessage();
+                }
+                completedOps++;
+            }
+
+            // Phase 2: upload files with continuous byte progress across the entire batch.
+            for (int i = 0; i < totalFiles; i++) {
+                PlannedFile file = plan.files().get(i);
+                if (file.parentLocalPath() != null && failedFolderPaths.contains(file.parentLocalPath())) {
+                    failedItems++;
+                    completedBytes += file.sizeBytes();
+                    completedOps++;
+                    continue;
+                }
+
+                ItemId parentRemoteId = file.parentLocalPath() == null
+                        ? targetParentId
+                        : remoteFolderIds.get(file.parentLocalPath());
+                int fileNumber = i + 1;
+                long baseBytes = completedBytes;
+                int baseOps = completedOps;
+
+                double fileStartProgress = totalBytes > 0
+                        ? Math.max(0.0, Math.min(1.0, (double) baseBytes / totalBytes))
+                        : (double) baseOps / Math.max(1, totalOps);
+                String fileStartMessage = formatUploadProgressMessage(
+                        singleFileOnly, fileNumber, totalFiles, file.name(), baseBytes, totalBytes, totalFormatted);
+                Platform.runLater(() -> statusBarView.setUploadProgress(
+                        totalBytes == 0 && singleFileOnly ? ProgressBar.INDETERMINATE_PROGRESS : fileStartProgress,
+                        fileStartMessage));
+
+                try {
+                    DriveItem uploaded = driveGateway.uploadFile(
+                            accountId,
+                            parentRemoteId,
+                            file.localPath(),
+                            (uploadedBytes, fileTotalBytes) -> {
+                                if (totalBytes <= 0) {
+                                    return;
+                                }
+                                long safeUploaded = Math.min(uploadedBytes, file.sizeBytes());
+                                long overallUploaded = Math.min(totalBytes, baseBytes + safeUploaded);
+                                double ratio = Math.max(0.0, Math.min(1.0, (double) overallUploaded / totalBytes));
+                                int percent = (int) Math.round(ratio * 100.0);
+                                long now = System.nanoTime();
+                                boolean isFinal = overallUploaded >= totalBytes;
+                                boolean percentChanged = percent != lastPercent.get();
+                                boolean enoughTimePassed = (now - lastUpdateNanos.get()) >= 50_000_000L;
+                                if (!isFinal && (!percentChanged || !enoughTimePassed)) {
+                                    return;
+                                }
+                                lastPercent.set(percent);
+                                lastUpdateNanos.set(now);
+                                String progressMessage = formatUploadProgressMessage(
+                                        singleFileOnly, fileNumber, totalFiles, file.name(),
+                                        overallUploaded, totalBytes, totalFormatted);
+                                Platform.runLater(() -> statusBarView.setUploadProgress(ratio, progressMessage));
+                            });
+                    uploadedFiles++;
+                    lastUploadedItem = uploaded;
+                    if (file.parentLocalPath() == null) {
+                        lastTopLevelItemId = uploaded.id();
+                    }
+                    Platform.runLater(() -> allItemsById.put(uploaded.id(), uploaded));
+                } catch (RuntimeException e) {
+                    failedItems++;
+                    lastError = e.getMessage();
+                }
+
+                completedBytes += file.sizeBytes();
+                completedOps++;
+            }
+
+            String summary = buildUploadSummary(
+                    singleFileOnly, lastUploadedItem, createdFolders, uploadedFiles,
+                    failedItems, lastError, totalFormatted, appendTargetSuffix ? targetFolderName : null);
+            ItemId selectId = !appendTargetSuffix ? lastTopLevelItemId : null;
+            Platform.runLater(() -> {
+                refreshCurrentView();
+                if (selectId != null) {
+                    activeView.selectItemById(selectId);
+                }
+                statusBarView.hideUploadProgress();
+                setBusy(false, summary);
+            });
+        });
+    }
+
+    private static String formatUploadProgressMessage(
+            boolean singleFileOnly,
+            int fileNumber,
+            int totalFiles,
+            String fileName,
+            long overallUploaded,
+            long totalBytes,
+            String totalFormatted) {
+        if (totalBytes <= 0) {
+            return singleFileOnly
+                    ? "Wysyłanie \"" + fileName + "\" (" + totalFormatted + ")..."
+                    : "Wysyłanie (" + fileNumber + "/" + totalFiles + ") \"" + fileName + "\"...";
+        }
+        String uploadedFormatted = ByteSize.ofBytes(Math.min(overallUploaded, totalBytes)).formatted();
+        if (singleFileOnly) {
+            return "Wysyłanie \"" + fileName + "\" (" + uploadedFormatted + " / " + totalFormatted + ")...";
+        }
+        return "Wysyłanie (" + fileNumber + "/" + totalFiles + ") \"" + fileName + "\" ("
+                + uploadedFormatted + " / " + totalFormatted + ")...";
+    }
+
+    private static String buildUploadSummary(
+            boolean singleFileOnly,
+            DriveItem lastUploadedItem,
+            int createdFolders,
+            int uploadedFiles,
+            int failedItems,
+            String lastError,
+            String totalFormatted,
+            String targetFolderName) {
+        String targetSuffix = (targetFolderName != null && !targetFolderName.isBlank())
+                ? " → \"" + targetFolderName + "\""
+                : "";
+        if (createdFolders == 0 && uploadedFiles == 0) {
+            return "Błąd podczas wysyłania" + (lastError != null ? ": " + lastError : ".");
+        }
+        if (failedItems == 0) {
+            if (singleFileOnly && lastUploadedItem != null) {
+                return "Wysłano plik: \"" + lastUploadedItem.name() + "\" (" + totalFormatted + ")" + targetSuffix;
+            }
+            if (createdFolders == 0) {
+                return "Wysłano " + formatPolishCount(uploadedFiles, "plik", "pliki", "plików")
+                        + " (" + totalFormatted + ")" + targetSuffix;
+            }
+            if (uploadedFiles == 0) {
+                return "Utworzono " + formatPolishCount(createdFolders, "folder", "foldery", "folderów")
+                        + targetSuffix;
+            }
+            return "Wysłano " + formatPolishCount(uploadedFiles, "plik", "pliki", "plików")
+                    + " i " + formatPolishCount(createdFolders, "folder", "foldery", "folderów")
+                    + " (" + totalFormatted + ")" + targetSuffix;
+        }
+        StringBuilder sb = new StringBuilder("Zakończono z błędami: ");
+        if (uploadedFiles > 0) {
+            sb.append("wysłano ").append(formatPolishCount(uploadedFiles, "plik", "pliki", "plików"));
+        }
+        if (createdFolders > 0) {
+            if (uploadedFiles > 0) {
+                sb.append(", ");
+            }
+            sb.append("utworzono ").append(formatPolishCount(createdFolders, "folder", "foldery", "folderów"));
+        }
+        sb.append(targetSuffix);
+        sb.append(" (niepowodzenia: ").append(failedItems).append(")");
+        if (lastError != null && !lastError.isBlank()) {
+            sb.append(" — ").append(lastError);
+        }
+        return sb.toString();
+    }
+
+    private static String formatPolishCount(int count, String singular, String few, String many) {
+        int abs = Math.abs(count);
+        int mod10 = abs % 10;
+        int mod100 = abs % 100;
+        String noun;
+        if (abs == 1) {
+            noun = singular;
+        } else if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+            noun = few;
+        } else {
+            noun = many;
+        }
+        return count + " " + noun;
+    }
+
     private void createFolder(String name) {
         ItemId parentId = session.getCurrentFolderId();
         setBusy(true, "Tworzenie folderu \"" + name + "\"...");
@@ -618,7 +971,7 @@ public final class DriveBrowserController {
         renderBreadcrumbs();
         activeView.render(visible, isLoggedIn, emptyMessage, locationProvider);
 
-        if (isLoggedIn && inFlightMoves.isEmpty()) {
+        if (isLoggedIn && !isBusy && inFlightMoves.isEmpty()) {
             String status = filterToolbarView.isAnyFilterActive()
                     ? "Znaleziono elementów: " + visible.size() + (globalMode ? " (cały dysk)" : " (ten folder)")
                     : "Elementów w tym folderze: " + visible.size();

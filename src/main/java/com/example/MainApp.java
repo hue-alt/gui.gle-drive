@@ -11,10 +11,13 @@ import com.example.ui.FilterToolbarView;
 import com.example.ui.PathBarView;
 import com.example.ui.StatusBarView;
 import com.example.ui.TopBarView;
+import com.example.ui.UiStyles;
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.scene.image.Image;
+import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
@@ -24,6 +27,8 @@ import javafx.stage.Stage;
 
 import java.io.InputStream;
 import java.net.URL;
+import java.nio.file.Path;
+import java.util.List;
 
 public class MainApp extends Application {
 
@@ -51,13 +56,18 @@ public class MainApp extends Application {
                 controller::navigateBack,
                 controller::navigateForward,
                 controller::enterFolder,
+                controller::promptUploadFiles,
+                controller::promptUploadFolder,
                 controller::promptCreateFolder,
                 () -> controller.duplicateItem(controller.getSelectedItem()),
                 () -> controller.promptMove(controller.getSelectedItem()),
                 () -> controller.promptRename(controller.getSelectedItem()),
                 () -> controller.promptMoveToTrash(controller.getSelectedItem()),
                 controller::canMoveById,
-                controller::moveItem);
+                controller::moveItem,
+                controller::canInteract,
+                controller::uploadPathsToFolder,
+                controller::hideExternalDropOverlay);
 
         FilterToolbarView filterToolbarView = new FilterToolbarView(
                 controller::onFilterCriteriaChanged,
@@ -68,7 +78,8 @@ public class MainApp extends Application {
 
         DriveGridView gridView = new DriveGridView(
                 controller::enterFolder,
-                controller::openItem,
+                controller::promptUploadFiles,
+                controller::promptUploadFolder,
                 controller::promptCreateFolder,
                 controller::promptMove,
                 controller::copyItemToClipboard,
@@ -80,12 +91,15 @@ public class MainApp extends Application {
                 controller::promptMoveToTrash,
                 controller::canMoveById,
                 controller::moveItem,
+                controller::uploadPathsToFolder,
+                controller::hideExternalDropOverlay,
                 hasSelection -> controller.updateActionButtonsState(),
                 controller::canInteract);
 
         DriveListView listView = new DriveListView(
                 controller::enterFolder,
-                controller::openItem,
+                controller::promptUploadFiles,
+                controller::promptUploadFolder,
                 controller::promptCreateFolder,
                 controller::promptMove,
                 controller::copyItemToClipboard,
@@ -97,6 +111,8 @@ public class MainApp extends Application {
                 controller::promptMoveToTrash,
                 controller::canMoveById,
                 controller::moveItem,
+                controller::uploadPathsToFolder,
+                controller::hideExternalDropOverlay,
                 hasSelection -> controller.updateActionButtonsState(),
                 controller::canInteract);
 
@@ -114,6 +130,34 @@ public class MainApp extends Application {
         root.setTop(topBarView.getRoot());
         root.setCenter(centerArea);
         root.setBottom(statusBarView.getRoot());
+
+        // Fallback drop target: files/folders dropped anywhere outside a hovered folder upload to the current folder.
+        root.setOnDragOver(e -> {
+            Dragboard db = e.getDragboard();
+            if (UiStyles.hasExternalFiles(db) && controller.canInteract()) {
+                e.acceptTransferModes(TransferMode.COPY);
+                controller.showCurrentFolderDropOverlay();
+                e.consume();
+            }
+        });
+        root.setOnDragExited(e -> {
+            controller.hideExternalDropOverlay();
+            e.consume();
+        });
+        root.setOnDragDropped(e -> {
+            Dragboard db = e.getDragboard();
+            boolean success = false;
+            if (UiStyles.hasExternalFiles(db) && controller.canInteract()) {
+                List<Path> paths = UiStyles.extractExternalPaths(db);
+                if (!paths.isEmpty()) {
+                    controller.uploadDroppedPathsToCurrentFolder(paths);
+                    success = true;
+                }
+            }
+            controller.hideExternalDropOverlay();
+            e.setDropCompleted(success);
+            e.consume();
+        });
 
         Scene scene = new Scene(root, 1020, 640);
         URL stylesheet = MainApp.class.getResource("/styles/app.css");
