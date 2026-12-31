@@ -17,17 +17,17 @@ public final class UiStyles {
     public static final DataFormat DRAG_ITEM_FORMAT = new DataFormat("application/x-guigle-drive-item-id");
 
     public static final String CARD_BASE_STYLE =
-            "-fx-background-color: #ffffff; -fx-border-color: #e2e8f0; -fx-border-width: 1.5; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
+            "-fx-background-color: #ffffff; -fx-border-color: #e2e8f0; -fx-border-width: 1; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
     public static final String CARD_HOVER_STYLE =
-            "-fx-background-color: #f8fafc; -fx-border-color: #94a3b8; -fx-border-width: 1.5; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
+            "-fx-background-color: #f8fafc; -fx-border-color: #94a3b8; -fx-border-width: 1; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
     public static final String CARD_SELECTED_STYLE =
-            "-fx-background-color: #eff6ff; -fx-border-color: #2563eb; -fx-border-width: 1.5; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand; -fx-effect: dropshadow(gaussian, rgba(37,99,235,0.20), 8, 0, 0, 1);";
+            "-fx-background-color: #eff6ff; -fx-border-color: #2563eb; -fx-border-width: 1; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand; -fx-effect: dropshadow(gaussian, rgba(37,99,235,0.16), 6, 0, 0, 1);";
     public static final String CARD_DROP_TARGET_STYLE =
             "-fx-background-color: #dbeafe; -fx-border-color: #2563eb; -fx-border-width: 2; -fx-border-style: dashed; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand; -fx-effect: dropshadow(gaussian, rgba(37,99,235,0.30), 10, 0, 0, 2);";
     public static final String CARD_CUT_STYLE =
-            "-fx-background-color: #f8fafc; -fx-border-color: #94a3b8; -fx-border-width: 1.5; -fx-border-style: dashed; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
+            "-fx-background-color: #f8fafc; -fx-border-color: #94a3b8; -fx-border-width: 1; -fx-border-style: dashed; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
     public static final String CARD_CUT_SELECTED_STYLE =
-            "-fx-background-color: #eff6ff; -fx-border-color: #2563eb; -fx-border-width: 1.5; -fx-border-style: dashed; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
+            "-fx-background-color: #eff6ff; -fx-border-color: #2563eb; -fx-border-width: 1; -fx-border-style: dashed; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
     public static final String BREADCRUMB_DROP_TARGET_STYLE =
             "-fx-background-color: #dbeafe; -fx-text-fill: #1d4ed8; -fx-border-color: #2563eb; -fx-border-width: 1.5; -fx-border-style: dashed; -fx-border-radius: 6; -fx-background-radius: 6; -fx-font-weight: 700; -fx-font-size: 13px; -fx-padding: 3 7 3 7;";
 

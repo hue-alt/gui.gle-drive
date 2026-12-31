@@ -139,7 +139,9 @@ public enum LucideIcon {
                         "M11 12h4"),
         X(
                         "M18 6 6 18",
-                        "m6 6 12 12");
+                        "m6 6 12 12"),
+        CHECK(
+                        "M20 6 9 17l-5-5");
 
         private static final double VIEWBOX = 24.0;
         private static final double DEFAULT_STROKE_WIDTH = 1.0;

@@ -8,6 +8,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.SnapshotParameters;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
@@ -19,6 +20,9 @@ import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.TransferMode;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
@@ -38,6 +42,9 @@ public final class DriveGridView implements DriveItemsView {
     private static final double CARD_WIDTH = 185.0;
     private static final double GRID_GAP = 12.0;
     private static final double GRID_PADDING = 16.0;
+    private static final String CHECK_BASE_STYLE = "-fx-background-color: #ffffff; -fx-border-color: #cbd5e1; -fx-border-width: 1.0; -fx-background-radius: 999; -fx-border-radius: 999; -fx-padding: 0; -fx-cursor: hand;";
+    private static final String CHECK_HOVER_STYLE = "-fx-background-color: #eff6ff; -fx-border-color: #93c5fd; -fx-border-width: 1.0; -fx-background-radius: 999; -fx-border-radius: 999; -fx-padding: 0; -fx-cursor: hand;";
+    private static final String CHECK_SELECTED_STYLE = "-fx-background-color: #2563eb; -fx-border-color: #2563eb; -fx-border-width: 1.0; -fx-background-radius: 999; -fx-border-radius: 999; -fx-padding: 0; -fx-cursor: hand;";
 
     private final StackPane root;
     private final TilePane gridPane;
@@ -45,6 +52,7 @@ public final class DriveGridView implements DriveItemsView {
     private final Label emptyLabel;
     private final ObservableList<DriveItem> items = FXCollections.observableArrayList();
     private final List<VBox> cardNodes = new ArrayList<>();
+    private final List<Button> checkButtons = new ArrayList<>();
     private final ContextMenu gridContextMenu;
     private final MenuItem pasteHereItem;
 
@@ -133,7 +141,8 @@ public final class DriveGridView implements DriveItemsView {
                 LucideIcon.CLIPBOARD_PASTE.create(14, Color.web("#2563eb"), 1.7));
         pasteHereItem.setOnAction(ev -> onPasteHere.run());
 
-        gridContextMenu.getItems().addAll(uploadFilesItem, uploadFolderItem, new SeparatorMenuItem(), newFolderItem, pasteHereItem);
+        gridContextMenu.getItems().addAll(uploadFilesItem, uploadFolderItem, new SeparatorMenuItem(), newFolderItem,
+                pasteHereItem);
 
         gridPane.setOnMouseClicked(e -> {
             gridContextMenu.hide();
@@ -194,6 +203,7 @@ public final class DriveGridView implements DriveItemsView {
         items.setAll(visibleItems);
         gridPane.getChildren().clear();
         cardNodes.clear();
+        checkButtons.clear();
         emptyLabel.setText(emptyMessage);
         emptyLabel.setVisible(items.isEmpty());
         for (int i = 0; i < items.size(); i++) {
@@ -267,8 +277,49 @@ public final class DriveGridView implements DriveItemsView {
             boolean cut = Objects.equals(cutItemId, item.id());
             card.setStyle(cardStyleFor(selected, cut));
             card.setOpacity(cut ? 0.55 : 1.0);
+            if (i < checkButtons.size() && checkButtons.get(i) != null) {
+                updateCheckButtonStyle(checkButtons.get(i), selected);
+            }
         }
         onSelectionChanged.accept(hasSelection());
+    }
+
+    private Button createFolderCheckButton(int index) {
+        Button checkBtn = new Button();
+        checkBtn.setFocusTraversable(false);
+        checkBtn.setMinSize(22, 22);
+        checkBtn.setPrefSize(22, 22);
+        checkBtn.setMaxSize(22, 22);
+        checkBtn.setTooltip(new Tooltip("Zaznacz folder"));
+        updateCheckButtonStyle(checkBtn, index == selectedIndex);
+        checkBtn.setOnMouseEntered(e -> {
+            if (index != selectedIndex) {
+                checkBtn.setStyle(CHECK_HOVER_STYLE);
+            }
+        });
+        checkBtn.setOnMouseExited(e -> updateCheckButtonStyle(checkBtn, index == selectedIndex));
+        checkBtn.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY) {
+                if (selectedIndex == index) {
+                    clearSelection();
+                } else {
+                    selectCard(index);
+                }
+            }
+            e.consume();
+        });
+        checkBtn.setOnAction(e -> e.consume());
+        return checkBtn;
+    }
+
+    private void updateCheckButtonStyle(Button checkBtn, boolean selected) {
+        if (selected) {
+            checkBtn.setStyle(CHECK_SELECTED_STYLE);
+            checkBtn.setGraphic(LucideIcon.CHECK.create(12, Color.WHITE, 2.4));
+        } else {
+            checkBtn.setStyle(CHECK_BASE_STYLE);
+            checkBtn.setGraphic(null);
+        }
     }
 
     private String cardStyleFor(boolean selected, boolean cut) {
@@ -323,6 +374,19 @@ public final class DriveGridView implements DriveItemsView {
 
     private VBox createItemCard(DriveItem item, int index) {
         Node icon = UiStyles.iconFor(item).create(28, UiStyles.iconColorFor(item), 1.0);
+        Node topNode;
+        if (item.isNavigable()) {
+            Region spacer = new Region();
+            HBox.setHgrow(spacer, Priority.ALWAYS);
+            Button checkBtn = createFolderCheckButton(index);
+            checkButtons.add(checkBtn);
+            HBox topRow = new HBox(icon, spacer, checkBtn);
+            topRow.setAlignment(Pos.TOP_LEFT);
+            topNode = topRow;
+        } else {
+            checkButtons.add(null);
+            topNode = icon;
+        }
 
         Label nameLabel = new Label(item.name());
         nameLabel.setWrapText(true);
@@ -341,9 +405,9 @@ public final class DriveGridView implements DriveItemsView {
         if (location != null && !location.isBlank()) {
             Label pathLabel = new Label(location);
             pathLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #2563eb;");
-            card = new VBox(6, icon, nameLabel, metaLabel, pathLabel, dateLabel);
+            card = new VBox(6, topNode, nameLabel, metaLabel, pathLabel, dateLabel);
         } else {
-            card = new VBox(8, icon, nameLabel, metaLabel, dateLabel);
+            card = new VBox(8, topNode, nameLabel, metaLabel, dateLabel);
         }
         card.setPrefWidth(CARD_WIDTH);
         card.setMinWidth(CARD_WIDTH);
@@ -403,7 +467,8 @@ public final class DriveGridView implements DriveItemsView {
             e.consume();
         });
 
-        // Drop target (folder cards accept dragged Drive items or external files/folders)
+        // Drop target (folder cards accept dragged Drive items or external
+        // files/folders)
         if (item.isNavigable()) {
             card.setOnDragOver(e -> {
                 Dragboard db = e.getDragboard();
@@ -476,14 +541,16 @@ public final class DriveGridView implements DriveItemsView {
             openItem.setOnAction(e -> onEnterFolder.accept(item.id()));
             menu.getItems().addAll(openItem, new SeparatorMenuItem());
         }
-        MenuItem moveItem = new MenuItem("Przenieś do...", LucideIcon.FOLDER_INPUT.create(14, Color.web("#2563eb"), 1.6));
+        MenuItem moveItem = new MenuItem("Przenieś do...",
+                LucideIcon.FOLDER_INPUT.create(14, Color.web("#2563eb"), 1.6));
         moveItem.setOnAction(e -> onMove.accept(item));
 
         if (!item.isNavigable()) {
             MenuItem copyItem = new MenuItem("Kopiuj (Ctrl+C)", LucideIcon.COPY.create(14, Color.web("#334155"), 1.6));
             copyItem.setOnAction(e -> onCopy.accept(item));
 
-            MenuItem duplicateItem = new MenuItem("Duplikuj (Ctrl+D)", LucideIcon.COPY.create(14, Color.web("#2563eb"), 1.6));
+            MenuItem duplicateItem = new MenuItem("Duplikuj (Ctrl+D)",
+                    LucideIcon.COPY.create(14, Color.web("#2563eb"), 1.6));
             duplicateItem.setOnAction(e -> onDuplicate.accept(item));
 
             menu.getItems().addAll(moveItem, copyItem, duplicateItem);
