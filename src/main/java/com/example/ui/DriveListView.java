@@ -66,7 +66,8 @@ public final class DriveListView implements DriveItemsView {
 
     public DriveListView(
             Consumer<ItemId> onEnterFolder,
-            Runnable onUploadFile,
+            Runnable onUploadFiles,
+            Runnable onUploadFolder,
             Runnable onNewFolder,
             Consumer<DriveItem> onMove,
             Consumer<DriveItem> onCopy,
@@ -94,10 +95,15 @@ public final class DriveListView implements DriveItemsView {
         this.canInteract = canInteract;
 
         backgroundContextMenu = new ContextMenu();
-        MenuItem uploadFileItem = new MenuItem(
-                "Wyślij plik... (Ctrl+U)",
+        MenuItem uploadFilesItem = new MenuItem(
+                "Wyślij pliki... (Ctrl+U)",
                 LucideIcon.UPLOAD.create(14, Color.web("#2563eb"), 1.7));
-        uploadFileItem.setOnAction(ev -> onUploadFile.run());
+        uploadFilesItem.setOnAction(ev -> onUploadFiles.run());
+
+        MenuItem uploadFolderItem = new MenuItem(
+                "Wyślij folder... (Ctrl+Shift+U)",
+                LucideIcon.FOLDER_PLUS.create(14, Color.web("#2563eb"), 1.7));
+        uploadFolderItem.setOnAction(ev -> onUploadFolder.run());
 
         MenuItem newFolderItem = new MenuItem(
                 "Nowy folder",
@@ -108,7 +114,7 @@ public final class DriveListView implements DriveItemsView {
                 "Wklej tutaj (Ctrl+V)",
                 LucideIcon.CLIPBOARD_PASTE.create(14, Color.web("#2563eb"), 1.7));
         pasteHereItem.setOnAction(ev -> onPasteHere.run());
-        backgroundContextMenu.getItems().addAll(uploadFileItem, newFolderItem, pasteHereItem);
+        backgroundContextMenu.getItems().addAll(uploadFilesItem, uploadFolderItem, new SeparatorMenuItem(), newFolderItem, pasteHereItem);
 
         tableView = new TableView<>(items);
         tableView.getStyleClass().add("drive-table");

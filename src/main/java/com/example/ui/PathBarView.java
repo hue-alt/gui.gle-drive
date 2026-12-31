@@ -7,6 +7,8 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.Dragboard;
@@ -26,7 +28,7 @@ public final class PathBarView {
     private final Button backButton;
     private final Button forwardButton;
     private final HBox breadcrumbBox;
-    private final Button uploadFileButton;
+    private final MenuButton uploadMenuButton;
     private final Button newFolderButton;
     private final Button duplicateButton;
     private final Button moveButton;
@@ -40,7 +42,8 @@ public final class PathBarView {
             Runnable onBack,
             Runnable onForward,
             Consumer<ItemId> onEnterFolder,
-            Runnable onUploadFile,
+            Runnable onUploadFiles,
+            Runnable onUploadFolder,
             Runnable onNewFolder,
             Runnable onDuplicate,
             Runnable onMove,
@@ -77,14 +80,22 @@ public final class PathBarView {
         pathScroll.setStyle("-fx-background-color: transparent; -fx-background: transparent; -fx-padding: 0;");
         HBox.setHgrow(pathScroll, Priority.ALWAYS);
 
-        uploadFileButton = new Button("Wyślij plik", LucideIcon.UPLOAD.create(14, Color.WHITE, 1.8));
-        uploadFileButton.setGraphicTextGap(6);
-        uploadFileButton.setTooltip(new Tooltip("Wyślij plik z dysku lokalnego do bieżącego folderu (Ctrl+U)"));
-        UiStyles.styleModernButton(
-                uploadFileButton,
-                "-fx-background-color: #2563eb; -fx-text-fill: #ffffff; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 7; -fx-cursor: hand;",
-                "-fx-background-color: #1d4ed8; -fx-text-fill: #ffffff; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 7; -fx-cursor: hand;");
-        uploadFileButton.setOnAction(e -> onUploadFile.run());
+        uploadMenuButton = new MenuButton("Wyślij", LucideIcon.UPLOAD.create(14, Color.WHITE, 1.8));
+        uploadMenuButton.getStyleClass().add("upload-menu-button");
+        uploadMenuButton.setFocusTraversable(false);
+        uploadMenuButton.setTooltip(new Tooltip("Wyślij pliki (Ctrl+U) lub cały folder (Ctrl+Shift+U)"));
+
+        MenuItem uploadFilesMenuItem = new MenuItem(
+                "Wyślij pliki... (Ctrl+U)",
+                LucideIcon.UPLOAD.create(14, Color.web("#2563eb"), 1.7));
+        uploadFilesMenuItem.setOnAction(e -> onUploadFiles.run());
+
+        MenuItem uploadFolderMenuItem = new MenuItem(
+                "Wyślij folder... (Ctrl+Shift+U)",
+                LucideIcon.FOLDER_PLUS.create(14, Color.web("#2563eb"), 1.7));
+        uploadFolderMenuItem.setOnAction(e -> onUploadFolder.run());
+
+        uploadMenuButton.getItems().addAll(uploadFilesMenuItem, uploadFolderMenuItem);
 
         newFolderButton = new Button("Nowy folder", LucideIcon.FOLDER_PLUS.create(14, Color.web("#2563eb"), 1.7));
         newFolderButton.setGraphicTextGap(6);
@@ -131,7 +142,7 @@ public final class PathBarView {
                 "-fx-background-color: #fef2f2; -fx-text-fill: #b91c1c; -fx-border-color: #f87171; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
         trashButton.setOnAction(e -> onMoveToTrash.run());
 
-        HBox actionsBar = new HBox(6, uploadFileButton, newFolderButton, duplicateButton, moveButton, renameButton, trashButton);
+        HBox actionsBar = new HBox(6, uploadMenuButton, newFolderButton, duplicateButton, moveButton, renameButton, trashButton);
         actionsBar.setAlignment(Pos.CENTER_RIGHT);
         actionsBar.setMinWidth(Region.USE_PREF_SIZE);
 
@@ -177,7 +188,7 @@ public final class PathBarView {
     }
 
     public void updateActionButtonsState(boolean isLoggedIn, boolean hasSelection, boolean canDuplicate, boolean isBusy) {
-        uploadFileButton.setDisable(!isLoggedIn || isBusy);
+        uploadMenuButton.setDisable(!isLoggedIn || isBusy);
         newFolderButton.setDisable(!isLoggedIn || isBusy);
         duplicateButton.setDisable(!canDuplicate || isBusy);
         moveButton.setDisable(!hasSelection || isBusy);

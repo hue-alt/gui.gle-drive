@@ -77,7 +77,11 @@ public final class DriveKeyHandler {
                 yield true;
             }
             case U -> {
-                controller.promptUploadFile();
+                if (event.isShiftDown()) {
+                    controller.promptUploadFolder();
+                } else {
+                    controller.promptUploadFiles();
+                }
                 yield true;
             }
             default -> false;

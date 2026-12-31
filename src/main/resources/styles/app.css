@@ -149,3 +149,36 @@
     -fx-background-radius: 999;
     -fx-padding: 4px;
 }
+
+.upload-menu-button {
+    -fx-background-color: #2563eb;
+    -fx-background-radius: 7;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+}
+
+.upload-menu-button:hover,
+.upload-menu-button:showing {
+    -fx-background-color: #1d4ed8;
+}
+
+.upload-menu-button > .label {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: 600;
+    -fx-padding: 5 4 5 11;
+    -fx-graphic-text-gap: 6;
+}
+
+.upload-menu-button > .arrow-button {
+    -fx-padding: 5 9 5 2;
+    -fx-background-color: transparent;
+}
+
+.upload-menu-button > .arrow-button > .arrow {
+    -fx-background-color: #ffffff;
+}
+
+.upload-menu-button:disabled {
+    -fx-opacity: 0.45;
+}

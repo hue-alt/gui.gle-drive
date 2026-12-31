@@ -7,6 +7,7 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.TextInputDialog;
+import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
 
@@ -14,6 +15,7 @@ import java.io.File;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 
 public final class DriveDialogs {
@@ -78,13 +80,26 @@ public final class DriveDialogs {
         return alert.showAndWait().filter(response -> response == trashConfirm).isPresent();
     }
 
-    public static Optional<Path> showUploadFileDialog(Window owner, Path initialDirectory) {
+    public static List<Path> showUploadFilesDialog(Window owner, Path initialDirectory) {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Wybierz plik do wysłania");
+        chooser.setTitle("Wybierz pliki do wysłania");
         if (initialDirectory != null && Files.isDirectory(initialDirectory)) {
             chooser.setInitialDirectory(initialDirectory.toFile());
         }
-        File selected = chooser.showOpenDialog(owner);
+        List<File> selected = chooser.showOpenMultipleDialog(owner);
+        if (selected == null || selected.isEmpty()) {
+            return List.of();
+        }
+        return selected.stream().map(File::toPath).toList();
+    }
+
+    public static Optional<Path> showUploadFolderDialog(Window owner, Path initialDirectory) {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Wybierz folder do wysłania");
+        if (initialDirectory != null && Files.isDirectory(initialDirectory)) {
+            chooser.setInitialDirectory(initialDirectory.toFile());
+        }
+        File selected = chooser.showDialog(owner);
         return selected != null ? Optional.of(selected.toPath()) : Optional.empty();
     }
 }
