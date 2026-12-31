@@ -16,8 +16,13 @@ import com.example.model.ByteSize;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
 import javafx.application.Platform;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
+import javafx.scene.paint.Color;
 import javafx.stage.Window;
 
 import java.nio.file.Path;
@@ -62,6 +67,8 @@ public final class DriveBrowserController {
     private DriveGridView gridView;
     private DriveListView listView;
     private StackPane contentHost;
+    private StackPane dropOverlay;
+    private Label dropOverlayLabel;
     private DriveItemsView activeView;
     private StatusBarView statusBarView;
 
@@ -89,7 +96,24 @@ public final class DriveBrowserController {
         this.activeView = gridView;
         this.statusBarView = statusBarView;
 
-        contentHost.getChildren().setAll(gridView.getRoot());
+        dropOverlayLabel = new Label("");
+        dropOverlayLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #1d4ed8;");
+        HBox dropBadge = new HBox(10, LucideIcon.UPLOAD.create(20, Color.web("#2563eb"), 1.9), dropOverlayLabel);
+        dropBadge.setAlignment(Pos.CENTER);
+        dropBadge.setPadding(new Insets(14, 22, 14, 22));
+        dropBadge.setMaxWidth(HBox.USE_PREF_SIZE);
+        dropBadge.setMaxHeight(HBox.USE_PREF_SIZE);
+        dropBadge.setStyle(
+                "-fx-background-color: #ffffff; -fx-border-color: #93c5fd; -fx-border-width: 1.5; -fx-border-radius: 12; -fx-background-radius: 12; -fx-effect: dropshadow(gaussian, rgba(37,99,235,0.22), 16, 0, 0, 4);");
+
+        dropOverlay = new StackPane(dropBadge);
+        dropOverlay.setMouseTransparent(true);
+        dropOverlay.setVisible(false);
+        dropOverlay.setStyle(
+                "-fx-background-color: rgba(37, 99, 235, 0.07); -fx-border-color: #2563eb; -fx-border-width: 2; -fx-border-style: dashed; -fx-border-radius: 10; -fx-background-radius: 10;");
+        StackPane.setMargin(dropOverlay, new Insets(8));
+
+        contentHost.getChildren().setAll(gridView.getRoot(), dropOverlay);
         filterToolbarView.setControlsDisabled(true);
     }
 
@@ -183,7 +207,7 @@ public final class DriveBrowserController {
         }
         DriveItem selected = activeView.getSelectedItem();
         activeView = target;
-        contentHost.getChildren().setAll(activeView.getRoot());
+        contentHost.getChildren().setAll(activeView.getRoot(), dropOverlay);
         activeView.setCutItemId(clipboard.getCutItemId());
         refreshCurrentView();
         if (selected != null) {
@@ -540,11 +564,46 @@ public final class DriveBrowserController {
         });
     }
 
-    private void uploadPaths(List<Path> selectedPaths) {
-        if (!canInteract() || selectedPaths == null || selectedPaths.isEmpty()) {
+    public void showCurrentFolderDropOverlay() {
+        if (!canInteract() || dropOverlay == null) {
             return;
         }
-        ItemId targetParentId = session.getCurrentFolderId();
+        String folderName = DriveHierarchy.folderDisplayName(session.getCurrentFolderId(), allItemsById);
+        dropOverlayLabel.setText("Upuść pliki lub foldery, aby wysłać do: \"" + folderName + "\"");
+        dropOverlay.setVisible(true);
+    }
+
+    public void hideExternalDropOverlay() {
+        if (dropOverlay != null && dropOverlay.isVisible()) {
+            dropOverlay.setVisible(false);
+        }
+    }
+
+    public void uploadDroppedPathsToCurrentFolder(List<Path> paths) {
+        hideExternalDropOverlay();
+        uploadPaths(paths, session.getCurrentFolderId());
+    }
+
+    public void uploadPathsToFolder(List<Path> paths, ItemId targetFolderId) {
+        hideExternalDropOverlay();
+        uploadPaths(paths, targetFolderId);
+    }
+
+    private void uploadPaths(List<Path> selectedPaths) {
+        uploadPaths(selectedPaths, session.getCurrentFolderId());
+    }
+
+    private void uploadPaths(List<Path> selectedPaths, ItemId targetParentId) {
+        if (!canInteract() || selectedPaths == null || selectedPaths.isEmpty() || targetParentId == null) {
+            return;
+        }
+        boolean targetIsRoot = targetParentId.equals(ItemId.root());
+        if (!targetIsRoot && !folderIds.contains(targetParentId)) {
+            statusBarView.setStatus("Nie można wysłać plików do wybranego folderu.");
+            return;
+        }
+        String targetFolderName = DriveHierarchy.folderDisplayName(targetParentId, allItemsById);
+        boolean appendTargetSuffix = !targetParentId.equals(session.getCurrentFolderId());
         String scanMessage = "Skanowanie plików do wysłania...";
         setBusy(true, scanMessage);
         statusBarView.setUploadProgress(ProgressBar.INDETERMINATE_PROGRESS, scanMessage);
@@ -694,8 +753,8 @@ public final class DriveBrowserController {
 
             String summary = buildUploadSummary(
                     singleFileOnly, lastUploadedItem, createdFolders, uploadedFiles,
-                    failedItems, lastError, totalFormatted);
-            ItemId selectId = lastTopLevelItemId;
+                    failedItems, lastError, totalFormatted, appendTargetSuffix ? targetFolderName : null);
+            ItemId selectId = !appendTargetSuffix ? lastTopLevelItemId : null;
             Platform.runLater(() -> {
                 refreshCurrentView();
                 if (selectId != null) {
@@ -735,24 +794,29 @@ public final class DriveBrowserController {
             int uploadedFiles,
             int failedItems,
             String lastError,
-            String totalFormatted) {
+            String totalFormatted,
+            String targetFolderName) {
+        String targetSuffix = (targetFolderName != null && !targetFolderName.isBlank())
+                ? " → \"" + targetFolderName + "\""
+                : "";
         if (createdFolders == 0 && uploadedFiles == 0) {
             return "Błąd podczas wysyłania" + (lastError != null ? ": " + lastError : ".");
         }
         if (failedItems == 0) {
             if (singleFileOnly && lastUploadedItem != null) {
-                return "Wysłano plik: \"" + lastUploadedItem.name() + "\" (" + totalFormatted + ")";
+                return "Wysłano plik: \"" + lastUploadedItem.name() + "\" (" + totalFormatted + ")" + targetSuffix;
             }
             if (createdFolders == 0) {
                 return "Wysłano " + formatPolishCount(uploadedFiles, "plik", "pliki", "plików")
-                        + " (" + totalFormatted + ")";
+                        + " (" + totalFormatted + ")" + targetSuffix;
             }
             if (uploadedFiles == 0) {
-                return "Utworzono " + formatPolishCount(createdFolders, "folder", "foldery", "folderów");
+                return "Utworzono " + formatPolishCount(createdFolders, "folder", "foldery", "folderów")
+                        + targetSuffix;
             }
             return "Wysłano " + formatPolishCount(uploadedFiles, "plik", "pliki", "plików")
                     + " i " + formatPolishCount(createdFolders, "folder", "foldery", "folderów")
-                    + " (" + totalFormatted + ")";
+                    + " (" + totalFormatted + ")" + targetSuffix;
         }
         StringBuilder sb = new StringBuilder("Zakończono z błędami: ");
         if (uploadedFiles > 0) {
@@ -764,6 +828,7 @@ public final class DriveBrowserController {
             }
             sb.append("utworzono ").append(formatPolishCount(createdFolders, "folder", "foldery", "folderów"));
         }
+        sb.append(targetSuffix);
         sb.append(" (niepowodzenia: ").append(failedItems).append(")");
         if (lastError != null && !lastError.isBlank()) {
             sb.append(" — ").append(lastError);

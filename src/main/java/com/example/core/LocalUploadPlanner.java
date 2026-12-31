@@ -13,9 +13,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * Scans local files and directories recursively to build a top-down upload plan.
- */
+//Scans local files and directories recursively to build a top-down upload plan
+
 public final class LocalUploadPlanner {
 
     public record PlannedFolder(Path localPath, Path parentLocalPath, String name) {
@@ -56,9 +55,10 @@ public final class LocalUploadPlanner {
         List<String> scanErrors = new ArrayList<>();
         Set<Path> seenFolders = new HashSet<>();
         Set<Path> seenFiles = new HashSet<>();
-        long[] totalBytes = {0L};
+        long[] totalBytes = { 0L };
 
-        // Process shallower paths first so overlapping selections keep the outer folder hierarchy.
+        // Process shallower paths first so overlapping selections keep the outer folder
+        // hierarchy.
         List<Path> normalizedRoots = selectedPaths.stream()
                 .filter(Objects::nonNull)
                 .map(p -> p.toAbsolutePath().normalize())

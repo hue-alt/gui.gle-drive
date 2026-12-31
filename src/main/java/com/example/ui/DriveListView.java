@@ -28,6 +28,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiConsumer;
@@ -58,6 +59,8 @@ public final class DriveListView implements DriveItemsView {
     private final Consumer<DriveItem> onMoveToTrash;
     private final BiPredicate<ItemId, ItemId> canDropItemToFolder;
     private final BiConsumer<ItemId, ItemId> onDropItemToFolder;
+    private final BiConsumer<List<Path>, ItemId> onUploadFilesToFolder;
+    private final Runnable onExternalDragOverFolder;
     private final Consumer<Boolean> onSelectionChanged;
     private final BooleanSupplier canInteract;
 
@@ -79,6 +82,8 @@ public final class DriveListView implements DriveItemsView {
             Consumer<DriveItem> onMoveToTrash,
             BiPredicate<ItemId, ItemId> canDropItemToFolder,
             BiConsumer<ItemId, ItemId> onDropItemToFolder,
+            BiConsumer<List<Path>, ItemId> onUploadFilesToFolder,
+            Runnable onExternalDragOverFolder,
             Consumer<Boolean> onSelectionChanged,
             BooleanSupplier canInteract) {
         this.onEnterFolder = onEnterFolder;
@@ -91,6 +96,8 @@ public final class DriveListView implements DriveItemsView {
         this.onMoveToTrash = onMoveToTrash;
         this.canDropItemToFolder = canDropItemToFolder;
         this.onDropItemToFolder = onDropItemToFolder;
+        this.onUploadFilesToFolder = onUploadFilesToFolder;
+        this.onExternalDragOverFolder = onExternalDragOverFolder;
         this.onSelectionChanged = onSelectionChanged;
         this.canInteract = canInteract;
 
@@ -390,8 +397,13 @@ public final class DriveListView implements DriveItemsView {
                     e.acceptTransferModes(TransferMode.MOVE);
                     row.setStyle(ROW_DROP_TARGET_STYLE);
                 }
+                e.consume();
+            } else if (UiStyles.hasExternalFiles(db) && canInteract.getAsBoolean()) {
+                onExternalDragOverFolder.run();
+                e.acceptTransferModes(TransferMode.COPY);
+                row.setStyle(ROW_DROP_TARGET_STYLE);
+                e.consume();
             }
-            e.consume();
         });
 
         row.setOnDragExited(e -> {
@@ -409,11 +421,21 @@ public final class DriveListView implements DriveItemsView {
                         onDropItemToFolder.accept(draggedId, row.getItem().id());
                         success = true;
                     }
+                    row.setStyle("");
+                    e.setDropCompleted(success);
+                    e.consume();
+                } else if (UiStyles.hasExternalFiles(db) && canInteract.getAsBoolean()) {
+                    onExternalDragOverFolder.run();
+                    List<Path> paths = UiStyles.extractExternalPaths(db);
+                    if (!paths.isEmpty()) {
+                        onUploadFilesToFolder.accept(paths, row.getItem().id());
+                        success = true;
+                    }
+                    row.setStyle("");
+                    e.setDropCompleted(success);
+                    e.consume();
                 }
             }
-            row.setStyle("");
-            e.setDropCompleted(success);
-            e.consume();
         });
 
         return row;

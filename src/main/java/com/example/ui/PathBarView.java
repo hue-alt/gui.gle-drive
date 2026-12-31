@@ -18,9 +18,11 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 public final class PathBarView {
@@ -37,6 +39,9 @@ public final class PathBarView {
     private final Consumer<ItemId> onEnterFolder;
     private final BiPredicate<ItemId, ItemId> canDropItemToFolder;
     private final BiConsumer<ItemId, ItemId> onDropItemToFolder;
+    private final BooleanSupplier canUploadExternal;
+    private final BiConsumer<List<Path>, ItemId> onUploadFilesToFolder;
+    private final Runnable onExternalDragOverFolder;
 
     public PathBarView(
             Runnable onBack,
@@ -50,10 +55,16 @@ public final class PathBarView {
             Runnable onRename,
             Runnable onMoveToTrash,
             BiPredicate<ItemId, ItemId> canDropItemToFolder,
-            BiConsumer<ItemId, ItemId> onDropItemToFolder) {
+            BiConsumer<ItemId, ItemId> onDropItemToFolder,
+            BooleanSupplier canUploadExternal,
+            BiConsumer<List<Path>, ItemId> onUploadFilesToFolder,
+            Runnable onExternalDragOverFolder) {
         this.onEnterFolder = onEnterFolder;
         this.canDropItemToFolder = canDropItemToFolder;
         this.onDropItemToFolder = onDropItemToFolder;
+        this.canUploadExternal = canUploadExternal;
+        this.onUploadFilesToFolder = onUploadFilesToFolder;
+        this.onExternalDragOverFolder = onExternalDragOverFolder;
 
         backButton = new Button("", LucideIcon.ARROW_LEFT.create(15, Color.web("#334155"), 1.6));
         backButton.setTooltip(new Tooltip("Wstecz"));
@@ -225,8 +236,13 @@ public final class PathBarView {
                     e.acceptTransferModes(TransferMode.MOVE);
                     button.setStyle(UiStyles.BREADCRUMB_DROP_TARGET_STYLE);
                 }
+                e.consume();
+            } else if (UiStyles.hasExternalFiles(db) && canUploadExternal.getAsBoolean()) {
+                onExternalDragOverFolder.run();
+                e.acceptTransferModes(TransferMode.COPY);
+                button.setStyle(UiStyles.BREADCRUMB_DROP_TARGET_STYLE);
+                e.consume();
             }
-            e.consume();
         });
         button.setOnDragExited(e -> {
             button.setStyle(baseStyle);
@@ -241,10 +257,20 @@ public final class PathBarView {
                     onDropItemToFolder.accept(draggedId, targetFolderId);
                     success = true;
                 }
+                button.setStyle(baseStyle);
+                e.setDropCompleted(success);
+                e.consume();
+            } else if (UiStyles.hasExternalFiles(db) && canUploadExternal.getAsBoolean()) {
+                onExternalDragOverFolder.run();
+                List<Path> paths = UiStyles.extractExternalPaths(db);
+                if (!paths.isEmpty()) {
+                    onUploadFilesToFolder.accept(paths, targetFolderId);
+                    success = true;
+                }
+                button.setStyle(baseStyle);
+                e.setDropCompleted(success);
+                e.consume();
             }
-            button.setStyle(baseStyle);
-            e.setDropCompleted(success);
-            e.consume();
         });
     }
 }

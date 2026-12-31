@@ -3,11 +3,15 @@ package com.example.ui;
 import com.example.model.DriveItem;
 import javafx.scene.control.Button;
 import javafx.scene.input.DataFormat;
+import javafx.scene.input.Dragboard;
 import javafx.scene.paint.Color;
 
+import java.io.File;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 public final class UiStyles {
     public static final DataFormat DRAG_ITEM_FORMAT = new DataFormat("application/x-guigle-drive-item-id");
@@ -31,6 +35,21 @@ public final class UiStyles {
             .withZone(ZoneId.systemDefault());
 
     private UiStyles() {
+    }
+
+    public static boolean hasExternalFiles(Dragboard db) {
+        return db != null && !db.hasContent(DRAG_ITEM_FORMAT) && db.hasFiles();
+    }
+
+    public static List<Path> extractExternalPaths(Dragboard db) {
+        if (!hasExternalFiles(db)) {
+            return List.of();
+        }
+        List<File> files = db.getFiles();
+        if (files == null || files.isEmpty()) {
+            return List.of();
+        }
+        return files.stream().map(File::toPath).toList();
     }
 
     public static void styleModernButton(Button button, String baseStyle, String hoverStyle) {

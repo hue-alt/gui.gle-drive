@@ -24,6 +24,7 @@ import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -59,6 +60,8 @@ public final class DriveGridView implements DriveItemsView {
     private final Consumer<DriveItem> onMoveToTrash;
     private final BiPredicate<ItemId, ItemId> canDropItemToFolder;
     private final BiConsumer<ItemId, ItemId> onDropItemToFolder;
+    private final BiConsumer<List<Path>, ItemId> onUploadFilesToFolder;
+    private final Runnable onExternalDragOverFolder;
     private final Consumer<Boolean> onSelectionChanged;
     private final BooleanSupplier canInteract;
 
@@ -81,6 +84,8 @@ public final class DriveGridView implements DriveItemsView {
             Consumer<DriveItem> onMoveToTrash,
             BiPredicate<ItemId, ItemId> canDropItemToFolder,
             BiConsumer<ItemId, ItemId> onDropItemToFolder,
+            BiConsumer<List<Path>, ItemId> onUploadFilesToFolder,
+            Runnable onExternalDragOverFolder,
             Consumer<Boolean> onSelectionChanged,
             BooleanSupplier canInteract) {
         this.onEnterFolder = onEnterFolder;
@@ -95,6 +100,8 @@ public final class DriveGridView implements DriveItemsView {
         this.onMoveToTrash = onMoveToTrash;
         this.canDropItemToFolder = canDropItemToFolder;
         this.onDropItemToFolder = onDropItemToFolder;
+        this.onUploadFilesToFolder = onUploadFilesToFolder;
+        this.onExternalDragOverFolder = onExternalDragOverFolder;
         this.onSelectionChanged = onSelectionChanged;
         this.canInteract = canInteract;
 
@@ -396,7 +403,7 @@ public final class DriveGridView implements DriveItemsView {
             e.consume();
         });
 
-        // Drop target (folder cards accept dragged items)
+        // Drop target (folder cards accept dragged Drive items or external files/folders)
         if (item.isNavigable()) {
             card.setOnDragOver(e -> {
                 Dragboard db = e.getDragboard();
@@ -406,8 +413,13 @@ public final class DriveGridView implements DriveItemsView {
                         e.acceptTransferModes(TransferMode.MOVE);
                         card.setStyle(UiStyles.CARD_DROP_TARGET_STYLE);
                     }
+                    e.consume();
+                } else if (UiStyles.hasExternalFiles(db) && canInteract.getAsBoolean()) {
+                    onExternalDragOverFolder.run();
+                    e.acceptTransferModes(TransferMode.COPY);
+                    card.setStyle(UiStyles.CARD_DROP_TARGET_STYLE);
+                    e.consume();
                 }
-                e.consume();
             });
             card.setOnDragExited(e -> {
                 card.setStyle(cardStyleFor(index == selectedIndex, Objects.equals(cutItemId, item.id())));
@@ -422,10 +434,20 @@ public final class DriveGridView implements DriveItemsView {
                         onDropItemToFolder.accept(draggedId, item.id());
                         success = true;
                     }
+                    card.setStyle(cardStyleFor(index == selectedIndex, Objects.equals(cutItemId, item.id())));
+                    e.setDropCompleted(success);
+                    e.consume();
+                } else if (UiStyles.hasExternalFiles(db) && canInteract.getAsBoolean()) {
+                    onExternalDragOverFolder.run();
+                    List<Path> paths = UiStyles.extractExternalPaths(db);
+                    if (!paths.isEmpty()) {
+                        onUploadFilesToFolder.accept(paths, item.id());
+                        success = true;
+                    }
+                    card.setStyle(cardStyleFor(index == selectedIndex, Objects.equals(cutItemId, item.id())));
+                    e.setDropCompleted(success);
+                    e.consume();
                 }
-                card.setStyle(cardStyleFor(index == selectedIndex, Objects.equals(cutItemId, item.id())));
-                e.setDropCompleted(success);
-                e.consume();
             });
         }
 
