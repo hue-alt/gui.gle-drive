@@ -78,6 +78,7 @@ public class MainApp extends Application {
 
         DriveGridView gridView = new DriveGridView(
                 controller::enterFolder,
+                controller::openItem,
                 controller::promptUploadFiles,
                 controller::promptUploadFolder,
                 controller::promptCreateFolder,
@@ -98,6 +99,7 @@ public class MainApp extends Application {
 
         DriveListView listView = new DriveListView(
                 controller::enterFolder,
+                controller::openItem,
                 controller::promptUploadFiles,
                 controller::promptUploadFolder,
                 controller::promptCreateFolder,

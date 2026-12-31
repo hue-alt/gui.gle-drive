@@ -5,6 +5,7 @@ import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
+import com.example.model.MimeType;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -38,4 +39,10 @@ public interface DriveGateway {
     void moveToTrash(AccountId accountId, ItemId itemId);
     String fetchStartPageToken(AccountId accountId);
     PageChanges fetchChanges(AccountId accountId, String pageToken);
+    default void downloadFile(AccountId accountId, ItemId itemId, Path targetPath) {
+        throw new UnsupportedOperationException("downloadFile is not supported by " + getClass().getSimpleName());
+    }
+    default void exportFile(AccountId accountId, ItemId itemId, MimeType exportMimeType, Path targetPath) {
+        throw new UnsupportedOperationException("exportFile is not supported by " + getClass().getSimpleName());
+    }
 }

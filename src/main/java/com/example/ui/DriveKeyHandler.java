@@ -126,10 +126,10 @@ public final class DriveKeyHandler {
             }
             case ENTER -> {
                 DriveItem selected = controller.getSelectedItem();
-                if (selected == null || !selected.isNavigable()) {
+                if (selected == null) {
                     yield false;
                 }
-                controller.enterFolder(selected.id());
+                controller.openItem(selected);
                 yield true;
             }
             default -> false;

@@ -57,6 +57,7 @@ public final class DriveGridView implements DriveItemsView {
     private final MenuItem pasteHereItem;
 
     private final Consumer<ItemId> onEnterFolder;
+    private final Consumer<DriveItem> onOpenFile;
     private final Runnable onNewFolder;
     private final Consumer<DriveItem> onMove;
     private final Consumer<DriveItem> onCopy;
@@ -79,6 +80,7 @@ public final class DriveGridView implements DriveItemsView {
 
     public DriveGridView(
             Consumer<ItemId> onEnterFolder,
+            Consumer<DriveItem> onOpenFile,
             Runnable onUploadFiles,
             Runnable onUploadFolder,
             Runnable onNewFolder,
@@ -97,6 +99,7 @@ public final class DriveGridView implements DriveItemsView {
             Consumer<Boolean> onSelectionChanged,
             BooleanSupplier canInteract) {
         this.onEnterFolder = onEnterFolder;
+        this.onOpenFile = onOpenFile;
         this.onNewFolder = onNewFolder;
         this.onMove = onMove;
         this.onCopy = onCopy;
@@ -430,16 +433,21 @@ public final class DriveGridView implements DriveItemsView {
 
         String hint = item.isNavigable()
                 ? "\nKliknij lub naciśnij Enter, aby otworzyć • Przeciągnij, aby przenieść"
-                : "\nPrzeciągnij na folder lub pasek ścieżki, aby przenieść";
+                : "\nKliknij dwukrotnie lub naciśnij Enter, aby otworzyć • Przeciągnij, aby przenieść";
         card.setOnMouseClicked(e -> {
             gridContextMenu.hide();
-            if (e.getButton() != MouseButton.PRIMARY || e.getClickCount() != 1 || !e.isStillSincePress()) {
+            if (e.getButton() != MouseButton.PRIMARY || !e.isStillSincePress()) {
                 return;
             }
             if (item.isNavigable()) {
-                onEnterFolder.accept(item.id());
-            } else {
+                if (e.getClickCount() == 1) {
+                    onEnterFolder.accept(item.id());
+                }
+            } else if (e.getClickCount() == 1) {
                 selectCard(index);
+            } else if (e.getClickCount() == 2) {
+                selectCard(index);
+                onOpenFile.accept(item);
             }
         });
 
@@ -539,6 +547,10 @@ public final class DriveGridView implements DriveItemsView {
         if (item.isNavigable()) {
             MenuItem openItem = new MenuItem("Otwórz", LucideIcon.FOLDER.create(14, Color.web("#2563eb"), 1.6));
             openItem.setOnAction(e -> onEnterFolder.accept(item.id()));
+            menu.getItems().addAll(openItem, new SeparatorMenuItem());
+        } else {
+            MenuItem openItem = new MenuItem("Otwórz", LucideIcon.FILE.create(14, Color.web("#2563eb"), 1.6));
+            openItem.setOnAction(e -> onOpenFile.accept(item));
             menu.getItems().addAll(openItem, new SeparatorMenuItem());
         }
         MenuItem moveItem = new MenuItem("Przenieś do...",
