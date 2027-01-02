@@ -1,10 +1,13 @@
 package com.example.ui;
 
+import com.example.core.FileDownloadService;
 import com.example.model.DriveItem;
+import com.example.model.GoogleWorkspaceDoc;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.TextInputDialog;
 import javafx.stage.DirectoryChooser;
@@ -132,5 +135,79 @@ public final class DriveDialogs {
         }
         File selected = chooser.showDialog(owner);
         return selected != null ? Optional.of(selected.toPath()) : Optional.empty();
+    }
+
+    public static Optional<Path> showSaveFileDialog(Window owner, Path initialDirectory, String suggestedFileName) {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Zapisz plik jako...");
+        Path resolvedInitialDir = resolveInitialDownloadDirectory(initialDirectory);
+        if (resolvedInitialDir != null) {
+            chooser.setInitialDirectory(resolvedInitialDir.toFile());
+        }
+        String safeFileName = sanitizeFileName(suggestedFileName);
+        chooser.setInitialFileName(safeFileName);
+
+        int dotIndex = safeFileName.lastIndexOf('.');
+        if (dotIndex > 0 && dotIndex < safeFileName.length() - 1) {
+            String ext = safeFileName.substring(dotIndex + 1);
+            chooser.getExtensionFilters().add(
+                    new FileChooser.ExtensionFilter("Plik " + ext.toUpperCase() + " (*." + ext + ")", "*." + ext));
+        }
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Wszystkie pliki (*.*)", "*.*"));
+
+        File selected = chooser.showSaveDialog(owner);
+        return selected != null ? Optional.of(selected.toPath()) : Optional.empty();
+    }
+
+    public static Optional<FileDownloadService.ExportOption> showExportFormatDialog(
+            GoogleWorkspaceDoc doc,
+            List<FileDownloadService.ExportOption> options) {
+        if (options == null || options.isEmpty()) {
+            return Optional.empty();
+        }
+        ChoiceDialog<FileDownloadService.ExportOption> dialog = new ChoiceDialog<>(options.getFirst(), options);
+        applyStylesheet(dialog);
+        dialog.setTitle("Eksportuj dokument Google");
+        dialog.setHeaderText("Wybierz format eksportu dla: " + doc.name());
+        dialog.setContentText("Format pliku:");
+        return dialog.showAndWait();
+    }
+
+    public static void showChecksumMismatchError(String fileName, String expectedMd5, String actualMd5) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        applyStylesheet(alert);
+        alert.setTitle("Błąd weryfikacji MD5");
+        alert.setHeaderText("Suma kontrolna MD5 pliku \"" + fileName + "\" nie zgadza się.");
+        alert.setContentText(
+                "Pobrany plik mógł ulec uszkodzeniu podczas transferu i nie został zapisany.\n\n"
+                        + "Oczekiwane MD5 (Google Drive): " + expectedMd5 + "\n"
+                        + "Obliczone MD5 (lokalnie): " + actualMd5);
+        alert.showAndWait();
+    }
+
+    private static Path resolveInitialDownloadDirectory(Path initialDirectory) {
+        if (initialDirectory != null && Files.isDirectory(initialDirectory)) {
+            return initialDirectory;
+        }
+        String userHome = System.getProperty("user.home");
+        if (userHome != null && !userHome.isBlank()) {
+            Path downloads = Path.of(userHome, "Downloads");
+            if (Files.isDirectory(downloads)) {
+                return downloads;
+            }
+            Path home = Path.of(userHome);
+            if (Files.isDirectory(home)) {
+                return home;
+            }
+        }
+        return null;
+    }
+
+    private static String sanitizeFileName(String name) {
+        if (name == null || name.isBlank()) {
+            return "plik";
+        }
+        String sanitized = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        return sanitized.isEmpty() ? "plik" : sanitized;
     }
 }

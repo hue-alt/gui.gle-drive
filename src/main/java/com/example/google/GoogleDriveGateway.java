@@ -387,6 +387,16 @@ public class GoogleDriveGateway implements DriveGateway {
 
     @Override
     public void downloadFile(AccountId accountId, ItemId itemId, Path targetPath) {
+        downloadFile(accountId, itemId, targetPath, -1L, null);
+    }
+
+    @Override
+    public void downloadFile(
+            AccountId accountId,
+            ItemId itemId,
+            Path targetPath,
+            long expectedTotalBytes,
+            DownloadProgressListener progressListener) {
         Objects.requireNonNull(accountId, "accountId must not be null");
         Objects.requireNonNull(itemId, "itemId must not be null");
         Objects.requireNonNull(targetPath, "targetPath must not be null");
@@ -397,18 +407,92 @@ public class GoogleDriveGateway implements DriveGateway {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            try (OutputStream out = Files.newOutputStream(tempFile)) {
-                drive.files().get(itemId.value()).setSupportsAllDrives(true).executeMediaAndDownloadTo(out);
+            if (progressListener != null) {
+                progressListener.onProgress(0L, expectedTotalBytes);
+            }
+            long downloadedBytes;
+            try (OutputStream fileOut = Files.newOutputStream(tempFile);
+                 CountingOutputStream countingOut = new CountingOutputStream(
+                         fileOut, expectedTotalBytes, progressListener)) {
+                drive.files().get(itemId.value()).setSupportsAllDrives(true).executeMediaAndDownloadTo(countingOut);
+                countingOut.flush();
+                downloadedBytes = countingOut.bytesWritten();
             }
             Files.move(tempFile, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            if (progressListener != null) {
+                long reportedTotal = expectedTotalBytes >= 0 ? expectedTotalBytes : downloadedBytes;
+                progressListener.onProgress(downloadedBytes, reportedTotal);
+            }
         } catch (IOException e) {
             deleteQuietly(tempFile);
             throw new DriveSyncException("Failed to download file " + itemId.value() + " from Google Drive", e);
         }
     }
 
+    private static final class CountingOutputStream extends OutputStream {
+        private final OutputStream delegate;
+        private final long expectedTotalBytes;
+        private final DownloadProgressListener progressListener;
+        private long written = 0L;
+
+        private CountingOutputStream(
+                OutputStream delegate,
+                long expectedTotalBytes,
+                DownloadProgressListener progressListener) {
+            this.delegate = delegate;
+            this.expectedTotalBytes = expectedTotalBytes;
+            this.progressListener = progressListener;
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            delegate.write(b);
+            written++;
+            notifyProgress();
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            delegate.write(b, off, len);
+            if (len > 0) {
+                written += len;
+                notifyProgress();
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            delegate.flush();
+        }
+
+        @Override
+        public void close() throws IOException {
+            delegate.close();
+        }
+
+        private long bytesWritten() {
+            return written;
+        }
+
+        private void notifyProgress() {
+            if (progressListener != null) {
+                progressListener.onProgress(written, expectedTotalBytes);
+            }
+        }
+    }
+
     @Override
     public void exportFile(AccountId accountId, ItemId itemId, MimeType exportMimeType, Path targetPath) {
+        exportFile(accountId, itemId, exportMimeType, targetPath, null);
+    }
+
+    @Override
+    public void exportFile(
+            AccountId accountId,
+            ItemId itemId,
+            MimeType exportMimeType,
+            Path targetPath,
+            DownloadProgressListener progressListener) {
         Objects.requireNonNull(accountId, "accountId must not be null");
         Objects.requireNonNull(itemId, "itemId must not be null");
         Objects.requireNonNull(exportMimeType, "exportMimeType must not be null");
@@ -420,10 +504,20 @@ public class GoogleDriveGateway implements DriveGateway {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            try (OutputStream out = Files.newOutputStream(tempFile)) {
-                drive.files().export(itemId.value(), exportMimeType.mimeType()).executeMediaAndDownloadTo(out);
+            if (progressListener != null) {
+                progressListener.onProgress(0L, -1L);
+            }
+            long exportedBytes;
+            try (OutputStream fileOut = Files.newOutputStream(tempFile);
+                 CountingOutputStream countingOut = new CountingOutputStream(fileOut, -1L, progressListener)) {
+                drive.files().export(itemId.value(), exportMimeType.mimeType()).executeMediaAndDownloadTo(countingOut);
+                countingOut.flush();
+                exportedBytes = countingOut.bytesWritten();
             }
             Files.move(tempFile, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            if (progressListener != null) {
+                progressListener.onProgress(exportedBytes, exportedBytes);
+            }
         } catch (IOException e) {
             deleteQuietly(tempFile);
             throw new DriveSyncException("Failed to export file " + itemId.value() + " from Google Drive", e);
