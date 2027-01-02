@@ -6,8 +6,11 @@ import com.example.model.DriveItem;
 import com.example.model.GoogleWorkspaceDoc;
 import com.example.model.ItemId;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
@@ -20,6 +23,7 @@ import java.util.Set;
 
 public final class DriveHierarchy {
     public static final String ROOT_LABEL = "Mój dysk";
+    public static final String TRASH_LABEL = "Kosz";
 
     private DriveHierarchy() {
     }
@@ -159,6 +163,88 @@ public final class DriveHierarchy {
                     d.id(), d.accountId(), d.name(), d.mimeType(), newParentId,
                     d.modifiedTime(), d.trashed(), d.starred());
         };
+    }
+
+    public static DriveItem withTrashed(DriveItem item, boolean trashed) {
+        return switch (item) {
+            case DriveFolder f -> new DriveFolder(
+                    f.id(), f.accountId(), f.name(), f.mimeType(), f.parentId(),
+                    f.modifiedTime(), trashed, f.starred());
+            case CloudFile c -> new CloudFile(
+                    c.id(), c.accountId(), c.name(), c.mimeType(), c.parentId(),
+                    c.modifiedTime(), trashed, c.starred(), c.size(), c.md5Checksum());
+            case GoogleWorkspaceDoc d -> new GoogleWorkspaceDoc(
+                    d.id(), d.accountId(), d.name(), d.mimeType(), d.parentId(),
+                    d.modifiedTime(), trashed, d.starred());
+        };
+    }
+
+    public static Set<ItemId> collectDescendantIds(ItemId folderId, Collection<DriveItem> allItems) {
+        if (folderId == null || allItems == null || allItems.isEmpty()) {
+            return Set.of();
+        }
+        Map<ItemId, List<ItemId>> childrenByParent = new HashMap<>();
+        for (DriveItem item : allItems) {
+            if (item == null || item.parentId() == null) {
+                continue;
+            }
+            childrenByParent.computeIfAbsent(item.parentId(), k -> new ArrayList<>()).add(item.id());
+        }
+        Set<ItemId> descendants = new HashSet<>();
+        Deque<ItemId> queue = new ArrayDeque<>();
+        queue.add(folderId);
+        Set<ItemId> visited = new HashSet<>();
+        visited.add(folderId);
+        while (!queue.isEmpty()) {
+            ItemId current = queue.poll();
+            List<ItemId> children = childrenByParent.get(current);
+            if (children == null) {
+                continue;
+            }
+            for (ItemId childId : children) {
+                if (visited.add(childId)) {
+                    descendants.add(childId);
+                    queue.add(childId);
+                }
+            }
+        }
+        return descendants;
+    }
+
+    public static boolean isTopLevelTrashed(DriveItem item, Map<ItemId, DriveItem> allItemsById) {
+        if (item == null || !item.trashed()) {
+            return false;
+        }
+        if (allItemsById == null || allItemsById.isEmpty()) {
+            return true;
+        }
+        Set<ItemId> visited = new HashSet<>();
+        visited.add(item.id());
+        ItemId cursor = item.parentId();
+        while (cursor != null && !cursor.equals(ItemId.root()) && visited.add(cursor)) {
+            DriveItem parent = allItemsById.get(cursor);
+            if (parent == null) {
+                break;
+            }
+            if (parent.trashed()) {
+                return false;
+            }
+            cursor = parent.parentId();
+        }
+        return true;
+    }
+
+    public static int countTopLevelTrashed(Map<ItemId, DriveItem> allItemsById) {
+        if (allItemsById == null || allItemsById.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (DriveItem item : allItemsById.values()) {
+            if (isTopLevelTrashed(item, allItemsById)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public static String suggestCopyName(

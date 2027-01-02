@@ -80,6 +80,37 @@ public final class DriveDialogs {
         return alert.showAndWait().filter(response -> response == trashConfirm).isPresent();
     }
 
+    public static boolean confirmDeletePermanently(DriveItem item) {
+        ButtonType deleteConfirm = new ButtonType("Usuń trwale", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType("Anuluj", ButtonBar.ButtonData.CANCEL_CLOSE);
+
+        Alert alert = new Alert(Alert.AlertType.WARNING, "", deleteConfirm, cancel);
+        applyStylesheet(alert);
+        alert.setTitle("Usuń trwale");
+        alert.setHeaderText("Usunąć trwale \"" + item.name() + "\"?");
+        String detail = item.isNavigable()
+                ? "Tej operacji nie można cofnąć. Folder wraz z całą zawartością zostanie bezpowrotnie usunięty z Dysku Google."
+                : "Tej operacji nie można cofnąć. Plik zostanie bezpowrotnie usunięty z Dysku Google.";
+        alert.setContentText(detail);
+
+        return alert.showAndWait().filter(response -> response == deleteConfirm).isPresent();
+    }
+
+    public static boolean confirmEmptyTrash(int trashItemCount) {
+        ButtonType emptyConfirm = new ButtonType("Opróżnij kosz", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType("Anuluj", ButtonBar.ButtonData.CANCEL_CLOSE);
+
+        Alert alert = new Alert(Alert.AlertType.WARNING, "", emptyConfirm, cancel);
+        applyStylesheet(alert);
+        alert.setTitle("Opróżnij kosz");
+        alert.setHeaderText("Opróżnić cały kosz?");
+        alert.setContentText(
+                "Wszystkie elementy w koszu (" + trashItemCount
+                        + ") zostaną bezpowrotnie usunięte z Dysku Google. Tej operacji nie można cofnąć.");
+
+        return alert.showAndWait().filter(response -> response == emptyConfirm).isPresent();
+    }
+
     public static List<Path> showUploadFilesDialog(Window owner, Path initialDirectory) {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Wybierz pliki do wysłania");

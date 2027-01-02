@@ -1,10 +1,12 @@
 package com.example.ui;
 
+import com.example.core.DriveSection;
 import com.example.model.AccountProfile;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -12,19 +14,30 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 
+import java.util.function.Consumer;
+
 public final class TopBarView {
     private static final double QUOTA_BAR_WIDTH = 120.0;
+    private static final String SECTION_ACTIVE_STYLE = "-fx-background-color: #eff6ff; -fx-text-fill: #1d4ed8; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
+    private static final String SECTION_TRASH_ACTIVE_STYLE = "-fx-background-color: #fef2f2; -fx-text-fill: #dc2626; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
+    private static final String SECTION_INACTIVE_STYLE = "-fx-background-color: transparent; -fx-text-fill: #475569; -fx-font-size: 12.5px; -fx-font-weight: 500; -fx-padding: 5 11 5 11; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
 
     private final HBox root;
     private final Button loginButton;
     private final Button refreshButton;
     private final Button logoutButton;
+    private final HBox sectionSwitchBox;
+    private final Button myDriveButton;
+    private final Button trashSectionButton;
     private final Label accountLabel;
     private final VBox quotaBox;
     private final Label quotaLabel;
     private final Region quotaFill;
 
-    public TopBarView(Runnable onLoginOrRefresh, Runnable onLogout) {
+    private DriveSection activeSection = DriveSection.MYSECTION;
+    private int trashCount = 0;
+
+    public TopBarView(Runnable onLoginOrRefresh, Runnable onLogout, Consumer<DriveSection> onSectionSelected) {
         loginButton = new Button("Zaloguj się przez Google", LucideIcon.LOG_IN.create(15, Color.WHITE, 1.8));
         loginButton.setGraphicTextGap(8);
         UiStyles.styleModernButton(
@@ -49,6 +62,25 @@ public final class TopBarView {
                 "-fx-background-color: #ffffff; -fx-text-fill: #dc2626; -fx-border-color: #fecaca; -fx-border-width: 1; -fx-font-size: 13px; -fx-font-weight: 600; -fx-padding: 7 14 7 14; -fx-background-radius: 8; -fx-border-radius: 8; -fx-cursor: hand;",
                 "-fx-background-color: #fef2f2; -fx-text-fill: #b91c1c; -fx-border-color: #f87171; -fx-border-width: 1; -fx-font-size: 13px; -fx-font-weight: 600; -fx-padding: 7 14 7 14; -fx-background-radius: 8; -fx-border-radius: 8; -fx-cursor: hand;");
         logoutButton.setOnAction(e -> onLogout.run());
+
+        myDriveButton = new Button("Mój dysk");
+        myDriveButton.setGraphicTextGap(6);
+        myDriveButton.setFocusTraversable(false);
+        myDriveButton.setTooltip(new Tooltip("Przejdź do widoku Mój dysk"));
+        myDriveButton.setOnAction(e -> onSectionSelected.accept(DriveSection.MYSECTION));
+
+        trashSectionButton = new Button("Kosz");
+        trashSectionButton.setGraphicTextGap(6);
+        trashSectionButton.setFocusTraversable(false);
+        trashSectionButton.setTooltip(new Tooltip("Przejdź do widoku Kosz"));
+        trashSectionButton.setOnAction(e -> onSectionSelected.accept(DriveSection.TRASH));
+
+        sectionSwitchBox = new HBox(2, myDriveButton, trashSectionButton);
+        sectionSwitchBox.setAlignment(Pos.CENTER_LEFT);
+        sectionSwitchBox.setPadding(new Insets(2));
+        sectionSwitchBox.setStyle(
+                "-fx-background-color: #f8fafc; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-border-radius: 8; -fx-background-radius: 8;");
+        updateSectionStyles();
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -85,7 +117,7 @@ public final class TopBarView {
 
         setAuthenticated(false);
 
-        root = new HBox(8, loginButton, refreshButton, logoutButton, spacer, accountBox);
+        root = new HBox(8, loginButton, refreshButton, logoutButton, sectionSwitchBox, spacer, accountBox);
         root.setAlignment(Pos.CENTER_LEFT);
         root.setPadding(new Insets(12, 16, 12, 16));
         root.setStyle(
@@ -127,6 +159,30 @@ public final class TopBarView {
 
         quotaBox.setVisible(authenticated);
         quotaBox.setManaged(authenticated);
+
+        sectionSwitchBox.setVisible(authenticated);
+        sectionSwitchBox.setManaged(authenticated);
+        myDriveButton.setDisable(!authenticated);
+        trashSectionButton.setDisable(!authenticated);
+    }
+
+    public void setActiveSection(DriveSection section) {
+        this.activeSection = section != null ? section : DriveSection.MYSECTION;
+        updateSectionStyles();
+    }
+
+    public void setTrashCount(int count) {
+        this.trashCount = Math.max(0, count);
+        trashSectionButton.setText(trashCount > 0 ? "Kosz (" + trashCount + ")" : "Kosz");
+    }
+
+    private void updateSectionStyles() {
+        boolean inTrash = activeSection == DriveSection.TRASH;
+        myDriveButton.setStyle(inTrash ? SECTION_INACTIVE_STYLE : SECTION_ACTIVE_STYLE);
+        myDriveButton.setGraphic(LucideIcon.HOME.create(14, Color.web(inTrash ? "#475569" : "#1d4ed8"), 1.7));
+
+        trashSectionButton.setStyle(inTrash ? SECTION_TRASH_ACTIVE_STYLE : SECTION_INACTIVE_STYLE);
+        trashSectionButton.setGraphic(LucideIcon.TRASH_2.create(14, Color.web(inTrash ? "#dc2626" : "#475569"), 1.7));
     }
 
     public void setBusy(boolean busy) {
@@ -134,11 +190,15 @@ public final class TopBarView {
             loginButton.setDisable(true);
             refreshButton.setDisable(true);
             logoutButton.setDisable(true);
+            myDriveButton.setDisable(true);
+            trashSectionButton.setDisable(true);
         } else {
             boolean loggedIn = logoutButton.isVisible();
             loginButton.setDisable(loggedIn);
             refreshButton.setDisable(!loggedIn);
             logoutButton.setDisable(!loggedIn);
+            myDriveButton.setDisable(!loggedIn);
+            trashSectionButton.setDisable(!loggedIn);
         }
     }
 

@@ -7,6 +7,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
@@ -36,6 +37,9 @@ public final class PathBarView {
     private final Button moveButton;
     private final Button renameButton;
     private final Button trashButton;
+    private final Button restoreButton;
+    private final Button deletePermanentlyButton;
+    private final Button emptyTrashButton;
     private final Consumer<ItemId> onEnterFolder;
     private final BiPredicate<ItemId, ItemId> canDropItemToFolder;
     private final BiConsumer<ItemId, ItemId> onDropItemToFolder;
@@ -54,6 +58,9 @@ public final class PathBarView {
             Runnable onMove,
             Runnable onRename,
             Runnable onMoveToTrash,
+            Runnable onRestoreFromTrash,
+            Runnable onDeletePermanently,
+            Runnable onEmptyTrash,
             BiPredicate<ItemId, ItemId> canDropItemToFolder,
             BiConsumer<ItemId, ItemId> onDropItemToFolder,
             BooleanSupplier canUploadExternal,
@@ -148,7 +155,41 @@ public final class PathBarView {
                 "-fx-background-color: #fef2f2; -fx-border-color: #f87171; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
         trashButton.setOnAction(e -> onMoveToTrash.run());
 
-        HBox actionsBar = new HBox(6, uploadMenuButton, newFolderButton, duplicateButton, moveButton, renameButton, trashButton);
+        restoreButton = new Button("Przywróć", LucideIcon.ROTATE_CCW.create(14, Color.web("#2563eb"), 1.7));
+        restoreButton.setGraphicTextGap(6);
+        restoreButton.setTooltip(new Tooltip("Przywróć zaznaczony element z kosza"));
+        UiStyles.styleModernButton(
+                restoreButton,
+                "-fx-background-color: #ffffff; -fx-text-fill: #1d4ed8; -fx-border-color: #93c5fd; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 10 5 10; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;",
+                "-fx-background-color: #eff6ff; -fx-text-fill: #1d4ed8; -fx-border-color: #2563eb; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 10 5 10; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
+        restoreButton.setOnAction(e -> onRestoreFromTrash.run());
+
+        deletePermanentlyButton = new Button("Usuń trwale", LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.7));
+        deletePermanentlyButton.setGraphicTextGap(6);
+        deletePermanentlyButton.setTooltip(new Tooltip("Trwale usuń zaznaczony element (Delete)"));
+        UiStyles.styleModernButton(
+                deletePermanentlyButton,
+                "-fx-background-color: #ffffff; -fx-text-fill: #dc2626; -fx-border-color: #fecaca; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 10 5 10; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;",
+                "-fx-background-color: #fef2f2; -fx-text-fill: #b91c1c; -fx-border-color: #f87171; -fx-border-width: 1; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 10 5 10; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
+        deletePermanentlyButton.setOnAction(e -> onDeletePermanently.run());
+
+        emptyTrashButton = new Button("Opróżnij kosz", LucideIcon.TRASH_2.create(14, Color.WHITE, 1.7));
+        emptyTrashButton.setGraphicTextGap(6);
+        emptyTrashButton.setTooltip(new Tooltip("Trwale usuń wszystkie elementy z kosza"));
+        UiStyles.styleModernButton(
+                emptyTrashButton,
+                "-fx-background-color: #dc2626; -fx-text-fill: #ffffff; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 6 11 6 11; -fx-background-radius: 7; -fx-cursor: hand;",
+                "-fx-background-color: #b91c1c; -fx-text-fill: #ffffff; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 6 11 6 11; -fx-background-radius: 7; -fx-cursor: hand;");
+        emptyTrashButton.setOnAction(e -> onEmptyTrash.run());
+
+        setNodeVisible(restoreButton, false);
+        setNodeVisible(deletePermanentlyButton, false);
+        setNodeVisible(emptyTrashButton, false);
+
+        HBox actionsBar = new HBox(
+                6,
+                uploadMenuButton, newFolderButton, duplicateButton, moveButton, renameButton, trashButton,
+                restoreButton, deletePermanentlyButton, emptyTrashButton);
         actionsBar.setAlignment(Pos.CENTER_RIGHT);
         actionsBar.setMinWidth(Region.USE_PREF_SIZE);
 
@@ -193,13 +234,52 @@ public final class PathBarView {
         forwardButton.setDisable(!canGoForward);
     }
 
-    public void updateActionButtonsState(boolean isLoggedIn, boolean hasSelection, boolean canDuplicate, boolean isBusy) {
-        uploadMenuButton.setDisable(!isLoggedIn || isBusy);
-        newFolderButton.setDisable(!isLoggedIn || isBusy);
-        duplicateButton.setDisable(!canDuplicate || isBusy);
-        moveButton.setDisable(!hasSelection || isBusy);
-        renameButton.setDisable(!hasSelection || isBusy);
-        trashButton.setDisable(!hasSelection || isBusy);
+    public void renderTrashHeader() {
+        breadcrumbBox.getChildren().clear();
+        Node icon = LucideIcon.TRASH_2.create(15, Color.web("#dc2626"), 1.7);
+        Label title = new Label(DriveHierarchy.TRASH_LABEL);
+        title.setStyle("-fx-text-fill: #0f172a; -fx-font-weight: 700; -fx-font-size: 13px; -fx-padding: 4 4 4 2;");
+        HBox header = new HBox(6, icon, title);
+        header.setAlignment(Pos.CENTER_LEFT);
+        breadcrumbBox.getChildren().add(header);
+
+        backButton.setDisable(true);
+        forwardButton.setDisable(true);
+    }
+
+    public void updateActionButtonsState(
+            boolean isLoggedIn,
+            boolean inTrash,
+            boolean hasSelection,
+            boolean canDuplicate,
+            boolean hasTrashItems,
+            boolean isBusy) {
+        setNodeVisible(uploadMenuButton, !inTrash);
+        setNodeVisible(newFolderButton, !inTrash);
+        setNodeVisible(duplicateButton, !inTrash);
+        setNodeVisible(moveButton, !inTrash);
+        setNodeVisible(renameButton, !inTrash);
+        setNodeVisible(trashButton, !inTrash);
+
+        setNodeVisible(restoreButton, inTrash);
+        setNodeVisible(deletePermanentlyButton, inTrash);
+        setNodeVisible(emptyTrashButton, inTrash);
+
+        uploadMenuButton.setDisable(!isLoggedIn || inTrash || isBusy);
+        newFolderButton.setDisable(!isLoggedIn || inTrash || isBusy);
+        duplicateButton.setDisable(!canDuplicate || inTrash || isBusy);
+        moveButton.setDisable(!hasSelection || inTrash || isBusy);
+        renameButton.setDisable(!hasSelection || inTrash || isBusy);
+        trashButton.setDisable(!hasSelection || inTrash || isBusy);
+
+        restoreButton.setDisable(!isLoggedIn || !inTrash || !hasSelection || isBusy);
+        deletePermanentlyButton.setDisable(!isLoggedIn || !inTrash || !hasSelection || isBusy);
+        emptyTrashButton.setDisable(!isLoggedIn || !inTrash || !hasTrashItems || isBusy);
+    }
+
+    private static void setNodeVisible(Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
     }
 
     private Button createBreadcrumbButton(String label, Node graphic, ItemId folderId, boolean isCurrent) {

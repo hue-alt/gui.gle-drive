@@ -48,6 +48,8 @@ public final class DriveListView implements DriveItemsView {
     private final ObservableList<DriveItem> items = FXCollections.observableArrayList();
     private final ContextMenu backgroundContextMenu;
     private final MenuItem pasteHereItem;
+    private final ContextMenu trashBackgroundContextMenu;
+    private final MenuItem emptyTrashBackgroundItem;
 
     private final Consumer<ItemId> onEnterFolder;
     private final Consumer<DriveItem> onOpenFile;
@@ -58,6 +60,10 @@ public final class DriveListView implements DriveItemsView {
     private final BooleanSupplier canPasteHere;
     private final Consumer<DriveItem> onRename;
     private final Consumer<DriveItem> onMoveToTrash;
+    private final Consumer<DriveItem> onRestoreFromTrash;
+    private final Consumer<DriveItem> onDeletePermanently;
+    private final BooleanSupplier isTrashView;
+    private final BooleanSupplier canEmptyTrash;
     private final BiPredicate<ItemId, ItemId> canDropItemToFolder;
     private final BiConsumer<ItemId, ItemId> onDropItemToFolder;
     private final BiConsumer<List<Path>, ItemId> onUploadFilesToFolder;
@@ -82,6 +88,11 @@ public final class DriveListView implements DriveItemsView {
             BooleanSupplier canPasteHere,
             Consumer<DriveItem> onRename,
             Consumer<DriveItem> onMoveToTrash,
+            Consumer<DriveItem> onRestoreFromTrash,
+            Consumer<DriveItem> onDeletePermanently,
+            Runnable onEmptyTrash,
+            BooleanSupplier isTrashView,
+            BooleanSupplier canEmptyTrash,
             BiPredicate<ItemId, ItemId> canDropItemToFolder,
             BiConsumer<ItemId, ItemId> onDropItemToFolder,
             BiConsumer<List<Path>, ItemId> onUploadFilesToFolder,
@@ -97,6 +108,10 @@ public final class DriveListView implements DriveItemsView {
         this.canPasteHere = canPasteHere;
         this.onRename = onRename;
         this.onMoveToTrash = onMoveToTrash;
+        this.onRestoreFromTrash = onRestoreFromTrash;
+        this.onDeletePermanently = onDeletePermanently;
+        this.isTrashView = isTrashView;
+        this.canEmptyTrash = canEmptyTrash;
         this.canDropItemToFolder = canDropItemToFolder;
         this.onDropItemToFolder = onDropItemToFolder;
         this.onUploadFilesToFolder = onUploadFilesToFolder;
@@ -126,6 +141,13 @@ public final class DriveListView implements DriveItemsView {
         pasteHereItem.setOnAction(ev -> onPasteHere.run());
         backgroundContextMenu.getItems().addAll(uploadFilesItem, uploadFolderItem, new SeparatorMenuItem(), newFolderItem, pasteHereItem);
 
+        trashBackgroundContextMenu = new ContextMenu();
+        emptyTrashBackgroundItem = new MenuItem(
+                "Opróżnij kosz",
+                LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.7));
+        emptyTrashBackgroundItem.setOnAction(ev -> onEmptyTrash.run());
+        trashBackgroundContextMenu.getItems().add(emptyTrashBackgroundItem);
+
         tableView = new TableView<>(items);
         tableView.getStyleClass().add("drive-table");
         tableView.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -147,6 +169,12 @@ public final class DriveListView implements DriveItemsView {
         tableView.setRowFactory(this::createRow);
         tableView.setOnContextMenuRequested(e -> {
             if (!canInteract.getAsBoolean()) {
+                return;
+            }
+            if (isTrashView.getAsBoolean()) {
+                emptyTrashBackgroundItem.setDisable(!canEmptyTrash.getAsBoolean());
+                trashBackgroundContextMenu.show(tableView, e.getScreenX(), e.getScreenY());
+                e.consume();
                 return;
             }
             boolean pasteAvailable = canPasteHere.getAsBoolean();
@@ -331,7 +359,9 @@ public final class DriveListView implements DriveItemsView {
                     boolean cut = Objects.equals(cutItemId, item.id());
                     setOpacity(cut ? 0.55 : 1.0);
                     String sizeText = item.displaySize().isKnown() ? " • " + item.displaySize().formatted() : "";
-                    String hint = item.isNavigable() ? "\nKliknij dwukrotnie lub naciśnij Enter, aby otworzyć" : "";
+                    String hint = isTrashView.getAsBoolean()
+                            ? "\nElement w koszu • Kliknij PPM, aby przywrócić lub usunąć trwale"
+                            : (item.isNavigable() ? "\nKliknij dwukrotnie lub naciśnij Enter, aby otworzyć" : "");
                     setTooltip(new Tooltip(item.name() + "\n" + UiStyles.formatType(item) + sizeText + "\n"
                             + UiStyles.formatDate(item.modifiedTime()) + hint));
                 }
@@ -340,10 +370,14 @@ public final class DriveListView implements DriveItemsView {
 
         row.setOnMouseClicked(e -> {
             backgroundContextMenu.hide();
+            trashBackgroundContextMenu.hide();
             if (row.isEmpty()) {
                 if (e.getButton() == MouseButton.PRIMARY) {
                     clearSelection();
                 }
+                return;
+            }
+            if (isTrashView.getAsBoolean()) {
                 return;
             }
             DriveItem item = row.getItem();
@@ -363,12 +397,16 @@ public final class DriveListView implements DriveItemsView {
             DriveItem item = row.getItem();
             tableView.getSelectionModel().select(row.getIndex());
             backgroundContextMenu.hide();
-            createRowContextMenu(item).show(row, e.getScreenX(), e.getScreenY());
+            trashBackgroundContextMenu.hide();
+            ContextMenu menu = isTrashView.getAsBoolean()
+                    ? createTrashRowContextMenu(item)
+                    : createRowContextMenu(item);
+            menu.show(row, e.getScreenX(), e.getScreenY());
             e.consume();
         });
 
         row.setOnDragDetected(e -> {
-            if (!canInteract.getAsBoolean() || row.isEmpty()) {
+            if (!canInteract.getAsBoolean() || isTrashView.getAsBoolean() || row.isEmpty()) {
                 return;
             }
             DriveItem item = row.getItem();
@@ -394,7 +432,7 @@ public final class DriveListView implements DriveItemsView {
         });
 
         row.setOnDragOver(e -> {
-            if (row.isEmpty() || !row.getItem().isNavigable()) {
+            if (isTrashView.getAsBoolean() || row.isEmpty() || !row.getItem().isNavigable()) {
                 return;
             }
             Dragboard db = e.getDragboard();
@@ -420,7 +458,7 @@ public final class DriveListView implements DriveItemsView {
 
         row.setOnDragDropped(e -> {
             boolean success = false;
-            if (!row.isEmpty() && row.getItem().isNavigable()) {
+            if (!isTrashView.getAsBoolean() && !row.isEmpty() && row.getItem().isNavigable()) {
                 Dragboard db = e.getDragboard();
                 if (db.hasContent(UiStyles.DRAG_ITEM_FORMAT)) {
                     ItemId draggedId = new ItemId(String.valueOf(db.getContent(UiStyles.DRAG_ITEM_FORMAT)));
@@ -483,11 +521,32 @@ public final class DriveListView implements DriveItemsView {
         renameItem.setOnAction(e -> onRename.accept(item));
 
         MenuItem trashItem = new MenuItem(
-                "Przenieś do kosza",
+                "Przenieś do kosza (Delete)",
                 LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
         trashItem.setOnAction(e -> onMoveToTrash.accept(item));
 
-        menu.getItems().addAll(cutItem, renameItem, new SeparatorMenuItem(), trashItem);
+        MenuItem deletePermanentlyItem = new MenuItem(
+                "Usuń trwale (Shift+Delete)",
+                LucideIcon.TRASH_2.create(14, Color.web("#991b1b"), 1.6));
+        deletePermanentlyItem.setOnAction(e -> onDeletePermanently.accept(item));
+
+        menu.getItems().addAll(cutItem, renameItem, new SeparatorMenuItem(), trashItem, deletePermanentlyItem);
+        return menu;
+    }
+
+    private ContextMenu createTrashRowContextMenu(DriveItem item) {
+        ContextMenu menu = new ContextMenu();
+        MenuItem restoreItem = new MenuItem(
+                "Przywróć z kosza",
+                LucideIcon.ROTATE_CCW.create(14, Color.web("#2563eb"), 1.6));
+        restoreItem.setOnAction(e -> onRestoreFromTrash.accept(item));
+
+        MenuItem deletePermanentlyItem = new MenuItem(
+                "Usuń trwale (Delete)",
+                LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
+        deletePermanentlyItem.setOnAction(e -> onDeletePermanently.accept(item));
+
+        menu.getItems().addAll(restoreItem, new SeparatorMenuItem(), deletePermanentlyItem);
         return menu;
     }
 }

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -140,5 +141,37 @@ class DriveFilterCriteriaTest {
         assertEquals(prefixMatch, suggestions.get(1));
         assertTrue(DriveFilterCriteria.suggestItems(
                 List.of(containsMatch), ItemId.root(), Set.of(), "   ", SearchScope.GLOBAL, TypeFilter.ALL, 5).isEmpty());
+    }
+
+    @Test
+    void filtersAndSuggestsOnlyTopLevelTrashedItems() {
+        DriveFolder trashedFolder = new DriveFolder(
+                new ItemId("tf1"), ACCOUNT, "Archiwum", new MimeType(GoogleDriveMapper.FOLDER_MIME_TYPE),
+                ItemId.root(), Instant.ofEpochSecond(100), true, false);
+        CloudFile nestedInTrashedFolder = new CloudFile(
+                new ItemId("tc1"), ACCOUNT, "Raport_wewnatrz.pdf", new MimeType("application/pdf"),
+                trashedFolder.id(), Instant.ofEpochSecond(200), true, false, ByteSize.ofBytes(200), null);
+        CloudFile topLevelTrashedFile = new CloudFile(
+                new ItemId("tc2"), ACCOUNT, "Raport_usuniety.pdf", new MimeType("application/pdf"),
+                ItemId.root(), Instant.ofEpochSecond(300), true, false, ByteSize.ofBytes(500), null);
+        CloudFile activeFile = file("a1", "Raport_aktywny.pdf", "application/pdf", ItemId.root(), 100, Instant.ofEpochSecond(400));
+
+        Map<ItemId, DriveItem> allById = Map.of(
+                trashedFolder.id(), trashedFolder,
+                nestedInTrashedFolder.id(), nestedInTrashedFolder,
+                topLevelTrashedFile.id(), topLevelTrashedFile,
+                activeFile.id(), activeFile);
+
+        List<DriveItem> allTrashed = DriveFilterCriteria.filterAndSortTrash(
+                allById, "", TypeFilter.ALL, SortOptions.NAME, SortDirection.ASC);
+        assertEquals(List.of(trashedFolder, topLevelTrashedFile), allTrashed);
+
+        List<DriveItem> pdfsInTrash = DriveFilterCriteria.filterAndSortTrash(
+                allById, "raport", TypeFilter.PDF, SortOptions.NAME, SortDirection.ASC);
+        assertEquals(List.of(topLevelTrashedFile), pdfsInTrash);
+
+        List<DriveItem> suggestions = DriveFilterCriteria.suggestTrashItems(
+                allById, "raport", TypeFilter.ALL, 5);
+        assertEquals(List.of(topLevelTrashedFile), suggestions);
     }
 }

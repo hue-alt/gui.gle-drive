@@ -49,7 +49,10 @@ public class MainApp extends Application {
         GoogleDriveGateway driveGateway = new GoogleDriveGateway(authService);
         controller = new DriveBrowserController(DEFAULT_ACCOUNT, authService, driveGateway);
 
-        TopBarView topBarView = new TopBarView(controller::loadFromGoogleDrive, controller::logout);
+        TopBarView topBarView = new TopBarView(
+                controller::loadFromGoogleDrive,
+                controller::logout,
+                controller::switchSection);
         StatusBarView statusBarView = new StatusBarView();
 
         PathBarView pathBarView = new PathBarView(
@@ -63,9 +66,12 @@ public class MainApp extends Application {
                 () -> controller.promptMove(controller.getSelectedItem()),
                 () -> controller.promptRename(controller.getSelectedItem()),
                 () -> controller.promptMoveToTrash(controller.getSelectedItem()),
+                () -> controller.promptRestoreFromTrash(controller.getSelectedItem()),
+                () -> controller.promptDeletePermanently(controller.getSelectedItem()),
+                controller::promptEmptyTrash,
                 controller::canMoveById,
                 controller::moveItem,
-                controller::canInteract,
+                controller::canAcceptExternalDrop,
                 controller::uploadPathsToFolder,
                 controller::hideExternalDropOverlay);
 
@@ -90,6 +96,11 @@ public class MainApp extends Application {
                 controller::canPasteIntoCurrentFolder,
                 controller::promptRename,
                 controller::promptMoveToTrash,
+                controller::promptRestoreFromTrash,
+                controller::promptDeletePermanently,
+                controller::promptEmptyTrash,
+                controller::isInTrash,
+                controller::hasTrashItems,
                 controller::canMoveById,
                 controller::moveItem,
                 controller::uploadPathsToFolder,
@@ -111,6 +122,11 @@ public class MainApp extends Application {
                 controller::canPasteIntoCurrentFolder,
                 controller::promptRename,
                 controller::promptMoveToTrash,
+                controller::promptRestoreFromTrash,
+                controller::promptDeletePermanently,
+                controller::promptEmptyTrash,
+                controller::isInTrash,
+                controller::hasTrashItems,
                 controller::canMoveById,
                 controller::moveItem,
                 controller::uploadPathsToFolder,
@@ -136,7 +152,7 @@ public class MainApp extends Application {
         // Fallback drop target: files/folders dropped anywhere outside a hovered folder upload to the current folder.
         root.setOnDragOver(e -> {
             Dragboard db = e.getDragboard();
-            if (UiStyles.hasExternalFiles(db) && controller.canInteract()) {
+            if (UiStyles.hasExternalFiles(db) && controller.canAcceptExternalDrop()) {
                 e.acceptTransferModes(TransferMode.COPY);
                 controller.showCurrentFolderDropOverlay();
                 e.consume();
@@ -149,7 +165,7 @@ public class MainApp extends Application {
         root.setOnDragDropped(e -> {
             Dragboard db = e.getDragboard();
             boolean success = false;
-            if (UiStyles.hasExternalFiles(db) && controller.canInteract()) {
+            if (UiStyles.hasExternalFiles(db) && controller.canAcceptExternalDrop()) {
                 List<Path> paths = UiStyles.extractExternalPaths(db);
                 if (!paths.isEmpty()) {
                     controller.uploadDroppedPathsToCurrentFolder(paths);
