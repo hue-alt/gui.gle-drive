@@ -57,6 +57,9 @@ public interface DriveGateway {
     default DriveItem setStarred(AccountId accountId, ItemId itemId, boolean starred) {
         throw new UnsupportedOperationException("setStarred is not supported by " + getClass().getSimpleName());
     }
+    default DriveItem setFolderColor(AccountId accountId, ItemId folderId, String folderColorRgb) {
+        throw new UnsupportedOperationException("setFolderColor is not supported by " + getClass().getSimpleName());
+    }
     String fetchStartPageToken(AccountId accountId);
     PageChanges fetchChanges(AccountId accountId, String pageToken);
     default void downloadFile(AccountId accountId, ItemId itemId, Path targetPath) {

@@ -44,7 +44,11 @@ public final class GoogleDriveMapper {
         boolean sharedWithMe = file.getSharedWithMeTime() != null || Boolean.FALSE.equals(file.getOwnedByMe());
 
         if (mimeType.isFolder()) {
-            return new DriveFolder(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe);
+            String folderColorRgb = file.getFolderColorRgb() != null && !file.getFolderColorRgb().isBlank()
+                    ? file.getFolderColorRgb().trim()
+                    : null;
+            return new DriveFolder(
+                    id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe, folderColorRgb);
         }
         if (mimeType.isGoogleWorkspace()) {
             return new GoogleWorkspaceDoc(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe);

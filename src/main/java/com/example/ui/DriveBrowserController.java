@@ -1029,6 +1029,42 @@ public final class DriveBrowserController {
         });
     }
 
+    public void changeFolderColor(DriveItem item, String folderColorRgb) {
+        if (!canInteract() || isInTrash() || !(item instanceof DriveFolder original) || original.trashed()) {
+            return;
+        }
+        DriveItem stored = allItemsById.getOrDefault(original.id(), original);
+        DriveFolder current = (stored instanceof DriveFolder f) ? f : original;
+
+        allItemsById.put(current.id(), DriveHierarchy.withFolderColor(current, folderColorRgb));
+        refreshCurrentView();
+        activeView.selectItemById(current.id());
+        statusBarView.setBusy(true, "Zmienianie koloru folderu \"" + current.name() + "\"...");
+
+        executor.submit(() -> {
+            try {
+                DriveItem updated = driveGateway.setFolderColor(accountId, current.id(), folderColorRgb);
+                Platform.runLater(() -> {
+                    allItemsById.put(updated.id(), updated);
+                    refreshCurrentView();
+                    activeView.selectItemById(updated.id());
+                    statusBarView.setBusy(
+                            !inFlightMoves.isEmpty() || isBusy,
+                            "Zmieniono kolor folderu: " + updated.name());
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    allItemsById.put(current.id(), current);
+                    refreshCurrentView();
+                    activeView.selectItemById(current.id());
+                    statusBarView.setBusy(
+                            !inFlightMoves.isEmpty() || isBusy,
+                            "Błąd podczas zmiany koloru folderu \"" + current.name() + "\": " + e.getMessage());
+                });
+            }
+        });
+    }
+
     public void promptRename(DriveItem item) {
         if (!canInteract() || isInTrash() || item == null) {
             return;

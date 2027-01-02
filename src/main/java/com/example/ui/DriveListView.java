@@ -1,6 +1,7 @@
 package com.example.ui;
 
 import com.example.core.FileDownloadService;
+import com.example.model.DriveFolder;
 import com.example.model.DriveItem;
 import com.example.model.GoogleWorkspaceDoc;
 import com.example.model.ItemId;
@@ -32,6 +33,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -71,6 +73,7 @@ public final class DriveListView implements DriveItemsView {
     private final Consumer<DriveItem> onRestoreFromTrash;
     private final Consumer<DriveItem> onDeletePermanently;
     private final Consumer<DriveItem> onToggleStarred;
+    private final BiConsumer<DriveItem, String> onChangeFolderColor;
     private final BooleanSupplier isTrashView;
     private final BooleanSupplier isMyDriveView;
     private final BooleanSupplier canEmptyTrash;
@@ -105,6 +108,7 @@ public final class DriveListView implements DriveItemsView {
             Consumer<DriveItem> onDeletePermanently,
             Runnable onEmptyTrash,
             Consumer<DriveItem> onToggleStarred,
+            BiConsumer<DriveItem, String> onChangeFolderColor,
             BooleanSupplier isTrashView,
             BooleanSupplier isMyDriveView,
             BooleanSupplier canEmptyTrash,
@@ -129,6 +133,7 @@ public final class DriveListView implements DriveItemsView {
         this.onRestoreFromTrash = onRestoreFromTrash;
         this.onDeletePermanently = onDeletePermanently;
         this.onToggleStarred = onToggleStarred;
+        this.onChangeFolderColor = onChangeFolderColor;
         this.isTrashView = isTrashView;
         this.isMyDriveView = isMyDriveView;
         this.canEmptyTrash = canEmptyTrash;
@@ -313,7 +318,7 @@ public final class DriveListView implements DriveItemsView {
                     setText(null);
                     return;
                 }
-                Node icon = UiStyles.iconFor(item).create(18, UiStyles.iconColorFor(item), 1.4);
+                Node icon = UiStyles.createItemIcon(item, 18, 1.4);
                 Label nameLabel = new Label(item.name());
                 nameLabel.setStyle(
                         "-fx-font-weight: 600; -fx-font-size: 13px; -fx-text-fill: #0f172a; -fx-font-family: 'Plus Jakarta Sans';");
@@ -600,7 +605,8 @@ public final class DriveListView implements DriveItemsView {
 
             menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem, shortcutItem, copyItem, duplicateItem);
         } else {
-            menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem, shortcutItem);
+            Menu colorMenu = createFolderColorMenu(item);
+            menu.getItems().addAll(starItem, colorMenu, new SeparatorMenuItem(), moveItem, shortcutItem);
         }
 
         MenuItem cutItem = new MenuItem("Wytnij (Ctrl+X)", LucideIcon.SCISSORS.create(14, Color.web("#334155"), 1.6));
@@ -621,6 +627,21 @@ public final class DriveListView implements DriveItemsView {
 
         menu.getItems().addAll(cutItem, renameItem, new SeparatorMenuItem(), trashItem, deletePermanentlyItem);
         return menu;
+    }
+
+    private Menu createFolderColorMenu(DriveItem item) {
+        String currentHex = (item instanceof DriveFolder folder) ? folder.folderColorRgb() : null;
+        Menu colorMenu = new Menu("Kolor folderu", LucideIcon.PALETTE.create(14, UiStyles.iconColorFor(item), 1.6));
+        for (UiStyles.FolderColorChoice choice : UiStyles.FOLDER_COLOR_PALETTE) {
+            boolean isCurrent = currentHex != null && currentHex.equalsIgnoreCase(choice.hex());
+            Circle swatch = new Circle(6, Color.web(choice.hex()));
+            swatch.setStroke(Color.web("#cbd5e1"));
+            swatch.setStrokeWidth(0.8);
+            MenuItem colorItem = new MenuItem(isCurrent ? choice.label() + " ✓" : choice.label(), swatch);
+            colorItem.setOnAction(e -> onChangeFolderColor.accept(item, choice.hex()));
+            colorMenu.getItems().add(colorItem);
+        }
+        return colorMenu;
     }
 
     private ContextMenu createTrashRowContextMenu(DriveItem item) {
