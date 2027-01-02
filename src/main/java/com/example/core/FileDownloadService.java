@@ -2,9 +2,12 @@ package com.example.core;
 
 import com.example.core.exception.ChecksumMismatchException;
 import com.example.core.exception.DriveException;
+import com.example.core.exception.WorkspaceExportException;
 import com.example.core.port.DriveGateway;
 import com.example.model.AccountId;
 import com.example.model.CloudFile;
+import com.example.model.GoogleWorkspaceDoc;
+import com.example.model.MimeType;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,6 +17,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -34,6 +38,19 @@ public class FileDownloadService {
         public boolean isVerified() {
             return verificationStatus == VerificationStatus.VERIFIED;
         }
+    }
+
+    public record ExportOption(MimeType mimeType, String extension, String label, String shortName) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    public record ExportResult(
+            Path targetPath,
+            long bytesExported,
+            ExportOption format) {
     }
 
     private final DriveGateway gateway;
@@ -96,6 +113,82 @@ public class FileDownloadService {
                 deleteQuietly(stagingFile);
             }
         }
+    }
+
+    public ExportResult exportWorkspaceDoc(
+            AccountId accountId,
+            GoogleWorkspaceDoc doc,
+            MimeType exportMimeType,
+            Path targetPath,
+            DriveGateway.DownloadProgressListener progressListener) throws WorkspaceExportException {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(doc, "doc must not be null");
+        Objects.requireNonNull(exportMimeType, "exportMimeType must not be null");
+        Objects.requireNonNull(targetPath, "targetPath must not be null");
+
+        if (!doc.supportedExportFormats().contains(exportMimeType)) {
+            throw new WorkspaceExportException(
+                    "Format eksportu " + exportMimeType.mimeType() + " nie jest obsługiwany dla: " + doc.name());
+        }
+
+        Path normalizedTarget = targetPath.toAbsolutePath().normalize();
+        Path parentDir = normalizedTarget.getParent();
+        Path stagingFile = null;
+        try {
+            if (parentDir != null) {
+                Files.createDirectories(parentDir);
+            }
+            stagingFile = Files.createTempFile(
+                    parentDir != null ? parentDir : Path.of("."),
+                    ".gui-gle-export-",
+                    ".tmp");
+
+            gateway.exportFile(accountId, doc.id(), exportMimeType, stagingFile, progressListener);
+
+            long bytesExported = Files.size(stagingFile);
+            Files.move(stagingFile, normalizedTarget, StandardCopyOption.REPLACE_EXISTING);
+            stagingFile = null;
+            return new ExportResult(normalizedTarget, bytesExported, exportOptionFor(exportMimeType));
+        } catch (IOException e) {
+            throw new DriveException("Nie udało się zapisać wyeksportowanego pliku: " + normalizedTarget, e);
+        } finally {
+            if (stagingFile != null) {
+                deleteQuietly(stagingFile);
+            }
+        }
+    }
+
+    public static List<ExportOption> supportedExportOptions(GoogleWorkspaceDoc doc) {
+        if (doc == null) {
+            return List.of();
+        }
+        return doc.supportedExportFormats().stream()
+                .map(FileDownloadService::exportOptionFor)
+                .toList();
+    }
+
+    public static ExportOption exportOptionFor(MimeType mimeType) {
+        Objects.requireNonNull(mimeType, "mimeType must not be null");
+        return switch (mimeType.mimeType()) {
+            case "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ->
+                    new ExportOption(mimeType, ".docx", "Microsoft Word (.docx)", "DOCX");
+            case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ->
+                    new ExportOption(mimeType, ".xlsx", "Microsoft Excel (.xlsx)", "XLSX");
+            case "application/vnd.openxmlformats-officedocument.presentationml.presentation" ->
+                    new ExportOption(mimeType, ".pptx", "Microsoft PowerPoint (.pptx)", "PPTX");
+            case "application/pdf" ->
+                    new ExportOption(mimeType, ".pdf", "Dokument PDF (.pdf)", "PDF");
+            default -> new ExportOption(mimeType, "", mimeType.mimeType(), mimeType.mimeType());
+        };
+    }
+
+    public static String suggestedExportFileName(String docName, ExportOption option) {
+        String base = (docName == null || docName.isBlank()) ? "dokument" : docName.trim();
+        String ext = option != null ? option.extension() : "";
+        if (!ext.isEmpty() && !base.toLowerCase(Locale.ROOT).endsWith(ext.toLowerCase(Locale.ROOT))) {
+            return base + ext;
+        }
+        return base;
     }
 
     public static String computeMd5Hex(Path file) throws IOException {

@@ -1,10 +1,13 @@
 package com.example.ui;
 
+import com.example.core.FileDownloadService;
 import com.example.model.DriveItem;
+import com.example.model.GoogleWorkspaceDoc;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.TextInputDialog;
 import javafx.stage.DirectoryChooser;
@@ -154,6 +157,20 @@ public final class DriveDialogs {
 
         File selected = chooser.showSaveDialog(owner);
         return selected != null ? Optional.of(selected.toPath()) : Optional.empty();
+    }
+
+    public static Optional<FileDownloadService.ExportOption> showExportFormatDialog(
+            GoogleWorkspaceDoc doc,
+            List<FileDownloadService.ExportOption> options) {
+        if (options == null || options.isEmpty()) {
+            return Optional.empty();
+        }
+        ChoiceDialog<FileDownloadService.ExportOption> dialog = new ChoiceDialog<>(options.getFirst(), options);
+        applyStylesheet(dialog);
+        dialog.setTitle("Eksportuj dokument Google");
+        dialog.setHeaderText("Wybierz format eksportu dla: " + doc.name());
+        dialog.setContentText("Format pliku:");
+        return dialog.showAndWait();
     }
 
     public static void showChecksumMismatchError(String fileName, String expectedMd5, String actualMd5) {

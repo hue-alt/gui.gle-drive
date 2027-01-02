@@ -483,6 +483,16 @@ public class GoogleDriveGateway implements DriveGateway {
 
     @Override
     public void exportFile(AccountId accountId, ItemId itemId, MimeType exportMimeType, Path targetPath) {
+        exportFile(accountId, itemId, exportMimeType, targetPath, null);
+    }
+
+    @Override
+    public void exportFile(
+            AccountId accountId,
+            ItemId itemId,
+            MimeType exportMimeType,
+            Path targetPath,
+            DownloadProgressListener progressListener) {
         Objects.requireNonNull(accountId, "accountId must not be null");
         Objects.requireNonNull(itemId, "itemId must not be null");
         Objects.requireNonNull(exportMimeType, "exportMimeType must not be null");
@@ -494,10 +504,20 @@ public class GoogleDriveGateway implements DriveGateway {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            try (OutputStream out = Files.newOutputStream(tempFile)) {
-                drive.files().export(itemId.value(), exportMimeType.mimeType()).executeMediaAndDownloadTo(out);
+            if (progressListener != null) {
+                progressListener.onProgress(0L, -1L);
+            }
+            long exportedBytes;
+            try (OutputStream fileOut = Files.newOutputStream(tempFile);
+                 CountingOutputStream countingOut = new CountingOutputStream(fileOut, -1L, progressListener)) {
+                drive.files().export(itemId.value(), exportMimeType.mimeType()).executeMediaAndDownloadTo(countingOut);
+                countingOut.flush();
+                exportedBytes = countingOut.bytesWritten();
             }
             Files.move(tempFile, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            if (progressListener != null) {
+                progressListener.onProgress(exportedBytes, exportedBytes);
+            }
         } catch (IOException e) {
             deleteQuietly(tempFile);
             throw new DriveSyncException("Failed to export file " + itemId.value() + " from Google Drive", e);

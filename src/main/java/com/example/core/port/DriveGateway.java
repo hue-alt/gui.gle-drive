@@ -73,4 +73,15 @@ public interface DriveGateway {
     default void exportFile(AccountId accountId, ItemId itemId, MimeType exportMimeType, Path targetPath) {
         throw new UnsupportedOperationException("exportFile is not supported by " + getClass().getSimpleName());
     }
+    default void exportFile(
+            AccountId accountId,
+            ItemId itemId,
+            MimeType exportMimeType,
+            Path targetPath,
+            DownloadProgressListener progressListener) {
+        exportFile(accountId, itemId, exportMimeType, targetPath);
+        if (progressListener != null) {
+            progressListener.onProgress(-1L, -1L);
+        }
+    }
 }

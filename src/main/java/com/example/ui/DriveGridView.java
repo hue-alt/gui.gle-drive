@@ -1,7 +1,10 @@
 package com.example.ui;
 
+import com.example.core.FileDownloadService;
 import com.example.model.DriveItem;
+import com.example.model.GoogleWorkspaceDoc;
 import com.example.model.ItemId;
+import com.example.model.MimeType;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
@@ -11,6 +14,7 @@ import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
@@ -61,6 +65,7 @@ public final class DriveGridView implements DriveItemsView {
     private final Consumer<ItemId> onEnterFolder;
     private final Consumer<DriveItem> onOpenFile;
     private final Consumer<DriveItem> onDownload;
+    private final BiConsumer<GoogleWorkspaceDoc, MimeType> onExportWorkspaceDoc;
     private final Runnable onNewFolder;
     private final Consumer<DriveItem> onMove;
     private final Consumer<DriveItem> onCopy;
@@ -91,6 +96,7 @@ public final class DriveGridView implements DriveItemsView {
             Consumer<ItemId> onEnterFolder,
             Consumer<DriveItem> onOpenFile,
             Consumer<DriveItem> onDownload,
+            BiConsumer<GoogleWorkspaceDoc, MimeType> onExportWorkspaceDoc,
             Runnable onUploadFiles,
             Runnable onUploadFolder,
             Runnable onNewFolder,
@@ -118,6 +124,7 @@ public final class DriveGridView implements DriveItemsView {
         this.onEnterFolder = onEnterFolder;
         this.onOpenFile = onOpenFile;
         this.onDownload = onDownload;
+        this.onExportWorkspaceDoc = onExportWorkspaceDoc;
         this.onNewFolder = onNewFolder;
         this.onMove = onMove;
         this.onCopy = onCopy;
@@ -649,6 +656,19 @@ public final class DriveGridView implements DriveItemsView {
                         LucideIcon.DOWNLOAD.create(14, Color.web("#2563eb"), 1.6));
                 downloadItem.setOnAction(e -> onDownload.accept(item));
                 menu.getItems().add(downloadItem);
+            } else if (item instanceof GoogleWorkspaceDoc doc) {
+                List<FileDownloadService.ExportOption> options = FileDownloadService.supportedExportOptions(doc);
+                if (!options.isEmpty()) {
+                    Menu exportMenu = new Menu(
+                            "Eksportuj jako",
+                            LucideIcon.DOWNLOAD.create(14, Color.web("#2563eb"), 1.6));
+                    for (FileDownloadService.ExportOption option : options) {
+                        MenuItem formatItem = new MenuItem(option.label());
+                        formatItem.setOnAction(e -> onExportWorkspaceDoc.accept(doc, option.mimeType()));
+                        exportMenu.getItems().add(formatItem);
+                    }
+                    menu.getItems().add(exportMenu);
+                }
             }
             menu.getItems().add(new SeparatorMenuItem());
         }

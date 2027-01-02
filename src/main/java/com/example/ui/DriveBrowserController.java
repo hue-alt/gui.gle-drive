@@ -22,7 +22,9 @@ import com.example.model.ByteSize;
 import com.example.model.CloudFile;
 import com.example.model.DriveFolder;
 import com.example.model.DriveItem;
+import com.example.model.GoogleWorkspaceDoc;
 import com.example.model.ItemId;
+import com.example.model.MimeType;
 import com.example.opener.ExternalAppLauncher;
 import com.example.opener.LocalFileMaterializer;
 import javafx.application.Platform;
@@ -501,13 +503,16 @@ public final class DriveBrowserController {
         DriveSection section = session.getActiveSection();
         boolean selectedStarred = hasSelection && selected.starred();
         boolean selectedFolder = hasSelection && selected.isNavigable();
+        boolean selectedExportableDoc = hasSelection
+                && selected instanceof GoogleWorkspaceDoc doc
+                && !doc.supportedExportFormats().isEmpty();
         boolean canDownload = section != DriveSection.TRASH && hasSelection && !selected.trashed()
-                && (selected.isSupportingDownloads() || selectedFolder);
+                && (selected.isSupportingDownloads() || selectedFolder || selectedExportableDoc);
         boolean canDuplicate = section != DriveSection.TRASH && hasSelection && !selected.isNavigable()
                 && !selected.trashed();
         pathBarView.updateActionButtonsState(
                 isLoggedIn, section, hasSelection, selectedStarred, canDownload, selectedFolder,
-                canDuplicate, hasTrashItems(), isBusy);
+                selectedExportableDoc, canDuplicate, hasTrashItems(), isBusy);
     }
 
     public boolean canMoveById(ItemId itemId, ItemId targetFolderId) {
@@ -694,7 +699,88 @@ public final class DriveBrowserController {
                     });
             return;
         }
-        statusBarView.setStatus("Pobieranie bezpośrednie jest dostępne tylko dla plików binarnych i folderów.");
+        if (item instanceof GoogleWorkspaceDoc doc) {
+            List<FileDownloadService.ExportOption> options = FileDownloadService.supportedExportOptions(doc);
+            if (options.isEmpty()) {
+                statusBarView.setStatus("Eksport nie jest obsługiwany dla tego typu dokumentu Google.");
+                return;
+            }
+            DriveDialogs.showExportFormatDialog(doc, options)
+                    .ifPresent(option -> promptExportWorkspaceDoc(doc, option.mimeType()));
+            return;
+        }
+        statusBarView.setStatus("Pobieranie nie jest obsługiwane dla tego typu elementu.");
+    }
+
+    public void promptExportWorkspaceDoc(GoogleWorkspaceDoc doc, MimeType exportMimeType) {
+        if (!canInteract() || isInTrash() || doc == null || doc.trashed() || exportMimeType == null) {
+            return;
+        }
+        if (!doc.supportedExportFormats().contains(exportMimeType)) {
+            statusBarView.setStatus("Wybrany format eksportu nie jest obsługiwany dla \"" + doc.name() + "\".");
+            return;
+        }
+        FileDownloadService.ExportOption option = FileDownloadService.exportOptionFor(exportMimeType);
+        String suggestedFileName = FileDownloadService.suggestedExportFileName(doc.name(), option);
+        Window owner = contentHost != null && contentHost.getScene() != null
+                ? contentHost.getScene().getWindow()
+                : null;
+        DriveDialogs.showSaveFileDialog(owner, lastDownloadDirectory, suggestedFileName)
+                .ifPresent(targetPath -> {
+                    Path parentDir = targetPath.getParent();
+                    if (parentDir != null) {
+                        lastDownloadDirectory = parentDir;
+                    }
+                    exportWorkspaceDoc(doc, option, targetPath);
+                });
+    }
+
+    private void exportWorkspaceDoc(
+            GoogleWorkspaceDoc doc,
+            FileDownloadService.ExportOption option,
+            Path targetPath) {
+        String startMessage = "Eksportowanie \"" + doc.name() + "\" jako " + option.shortName() + "...";
+        setBusy(true, startMessage);
+        statusBarView.setUploadProgress(ProgressBar.INDETERMINATE_PROGRESS, startMessage);
+
+        AtomicLong lastUpdateNanos = new AtomicLong(0L);
+
+        executor.submit(() -> {
+            try {
+                FileDownloadService.ExportResult result = fileDownloadService.exportWorkspaceDoc(
+                        accountId,
+                        doc,
+                        option.mimeType(),
+                        targetPath,
+                        (exportedBytes, totalBytes) -> {
+                            if (exportedBytes <= 0) {
+                                return;
+                            }
+                            long now = System.nanoTime();
+                            if ((now - lastUpdateNanos.get()) < 50_000_000L) {
+                                return;
+                            }
+                            lastUpdateNanos.set(now);
+                            String msg = "Eksportowanie \"" + doc.name() + "\" jako " + option.shortName()
+                                    + " (" + ByteSize.ofBytes(exportedBytes).formatted() + ")...";
+                            Platform.runLater(() -> statusBarView.setUploadProgress(
+                                    ProgressBar.INDETERMINATE_PROGRESS, msg));
+                        });
+
+                String sizeFormatted = ByteSize.ofBytes(result.bytesExported()).formatted();
+                String summary = "Wyeksportowano \"" + doc.name() + "\" (" + result.format().shortName()
+                        + ", " + sizeFormatted + ") → " + result.targetPath().getFileName();
+                Platform.runLater(() -> {
+                    statusBarView.hideUploadProgress();
+                    setBusy(false, summary);
+                });
+            } catch (WorkspaceExportException | RuntimeException e) {
+                Platform.runLater(() -> {
+                    statusBarView.hideUploadProgress();
+                    setBusy(false, "Błąd podczas eksportu \"" + doc.name() + "\": " + e.getMessage());
+                });
+            }
+        });
     }
 
     private void downloadFolderAsZip(DriveFolder folder, Path targetZipPath) {

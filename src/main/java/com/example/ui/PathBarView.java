@@ -338,6 +338,7 @@ public final class PathBarView {
             boolean selectedStarred,
             boolean canDownload,
             boolean selectedFolder,
+            boolean selectedWorkspaceDoc,
             boolean canDuplicate,
             boolean hasTrashItems,
             boolean isBusy) {
@@ -360,9 +361,15 @@ public final class PathBarView {
         uploadMenuButton.setDisable(!isLoggedIn || !inMyDrive || isBusy);
         newFolderButton.setDisable(!isLoggedIn || !inMyDrive || isBusy);
         downloadButton.setDisable(!canDownload || inTrash || isBusy);
-        downloadButton.setTooltip(new Tooltip(selectedFolder
-                ? "Pobierz zaznaczony folder jako ZIP (Ctrl+Shift+D)"
-                : "Pobierz zaznaczony plik na dysk (Ctrl+Shift+D)"));
+        String downloadTooltip;
+        if (selectedFolder) {
+            downloadTooltip = "Pobierz zaznaczony folder jako ZIP (Ctrl+Shift+D)";
+        } else if (selectedWorkspaceDoc) {
+            downloadTooltip = "Eksportuj dokument Google... (Ctrl+Shift+D)";
+        } else {
+            downloadTooltip = "Pobierz zaznaczony plik na dysk (Ctrl+Shift+D)";
+        }
+        downloadButton.setTooltip(new Tooltip(downloadTooltip));
         starButton.setDisable(!hasSelection || inTrash || isBusy);
         starButton.setGraphic(hasSelection && selectedStarred
                 ? LucideIcon.STAR.createFilled(15, Color.web("#f59e0b"), Color.web("#d97706"), 1.7)
