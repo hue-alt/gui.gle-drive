@@ -6,16 +6,22 @@ import java.util.List;
 public record GoogleWorkspaceDoc(ItemId id, AccountId accountId, String name,
                                  MimeType mimeType, ItemId parentId, Instant modifiedTime,
                                  boolean trashed, boolean starred, boolean sharedWithMe,
-                                 String description) implements DriveItem {
+                                 String description, String webViewLink) implements DriveItem {
 
     public GoogleWorkspaceDoc(ItemId id, AccountId accountId, String name,
                               MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred) {
-        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, false, null);
+        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, false, null, null);
     }
 
     public GoogleWorkspaceDoc(ItemId id, AccountId accountId, String name,
                               MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred, boolean sharedWithMe) {
-        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe, null);
+        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe, null, null);
+    }
+
+    public GoogleWorkspaceDoc(ItemId id, AccountId accountId, String name,
+                              MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred, boolean sharedWithMe,
+                              String description) {
+        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe, description, null);
     }
 
     private static final MimeType DOCX = new MimeType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");

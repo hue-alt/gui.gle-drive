@@ -1,6 +1,7 @@
 package com.example.ui;
 
 import com.example.core.FileDownloadService;
+import com.example.model.CloudFile;
 import com.example.model.DriveFolder;
 import com.example.model.DriveItem;
 import com.example.model.GoogleWorkspaceDoc;
@@ -64,6 +65,10 @@ public final class DriveListView implements DriveItemsView {
     private final BiConsumer<GoogleWorkspaceDoc, MimeType> onExportWorkspaceDoc;
     private final Consumer<DriveItem> onMove;
     private final Consumer<DriveItem> onCreateShortcut;
+    private final Consumer<DriveItem> onCopyLink;
+    private final Consumer<DriveItem> onCopyDownloadLink;
+    private final Consumer<DriveItem> onManagePermissions;
+    private final Consumer<DriveItem> onShowDetails;
     private final Consumer<DriveItem> onCopy;
     private final Consumer<DriveItem> onDuplicate;
     private final Consumer<DriveItem> onCut;
@@ -98,6 +103,10 @@ public final class DriveListView implements DriveItemsView {
             Runnable onNewFolder,
             Consumer<DriveItem> onMove,
             Consumer<DriveItem> onCreateShortcut,
+            Consumer<DriveItem> onCopyLink,
+            Consumer<DriveItem> onCopyDownloadLink,
+            Consumer<DriveItem> onManagePermissions,
+            Consumer<DriveItem> onShowDetails,
             Consumer<DriveItem> onCopy,
             Consumer<DriveItem> onDuplicate,
             Consumer<DriveItem> onCut,
@@ -126,6 +135,10 @@ public final class DriveListView implements DriveItemsView {
         this.onExportWorkspaceDoc = onExportWorkspaceDoc;
         this.onMove = onMove;
         this.onCreateShortcut = onCreateShortcut;
+        this.onCopyLink = onCopyLink;
+        this.onCopyDownloadLink = onCopyDownloadLink;
+        this.onManagePermissions = onManagePermissions;
+        this.onShowDetails = onShowDetails;
         this.onCopy = onCopy;
         this.onDuplicate = onDuplicate;
         this.onCut = onCut;
@@ -601,6 +614,14 @@ public final class DriveListView implements DriveItemsView {
                 LucideIcon.LINK.create(14, Color.web("#0284c7"), 1.6));
         shortcutItem.setOnAction(e -> onCreateShortcut.accept(item));
 
+        MenuItem copyLinkItem = new MenuItem("Kopiuj link",
+                LucideIcon.LINK.create(14, Color.web("#2563eb"), 1.6));
+        copyLinkItem.setOnAction(e -> onCopyLink.accept(item));
+
+        MenuItem shareItem = new MenuItem("Udostępnij...",
+                LucideIcon.USERS.create(14, Color.web("#4f46e5"), 1.6));
+        shareItem.setOnAction(e -> onManagePermissions.accept(item));
+
         if (!item.isNavigable()) {
             MenuItem copyItem = new MenuItem("Kopiuj (Ctrl+C)", LucideIcon.COPY.create(14, Color.web("#334155"), 1.6));
             copyItem.setOnAction(e -> onCopy.accept(item));
@@ -609,10 +630,17 @@ public final class DriveListView implements DriveItemsView {
                     LucideIcon.COPY.create(14, Color.web("#2563eb"), 1.6));
             duplicateItem.setOnAction(e -> onDuplicate.accept(item));
 
-            menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem, shortcutItem, copyItem, duplicateItem);
+            menu.getItems().addAll(starItem, shareItem, copyLinkItem);
+            if (item instanceof CloudFile) {
+                MenuItem copyDownloadLinkItem = new MenuItem("Kopiuj link do pobrania",
+                        LucideIcon.DOWNLOAD.create(14, Color.web("#0f766e"), 1.6));
+                copyDownloadLinkItem.setOnAction(e -> onCopyDownloadLink.accept(item));
+                menu.getItems().add(copyDownloadLinkItem);
+            }
+            menu.getItems().addAll(new SeparatorMenuItem(), moveItem, shortcutItem, copyItem, duplicateItem);
         } else {
             Menu colorMenu = createFolderColorMenu(item);
-            menu.getItems().addAll(starItem, colorMenu, new SeparatorMenuItem(), moveItem, shortcutItem);
+            menu.getItems().addAll(starItem, shareItem, copyLinkItem, colorMenu, new SeparatorMenuItem(), moveItem, shortcutItem);
         }
 
         MenuItem cutItem = new MenuItem("Wytnij (Ctrl+X)", LucideIcon.SCISSORS.create(14, Color.web("#334155"), 1.6));
@@ -627,6 +655,11 @@ public final class DriveListView implements DriveItemsView {
                 LucideIcon.STICKY_NOTE.create(14, Color.web("#0f766e"), 1.6));
         descriptionItem.setOnAction(e -> onEditDescription.accept(item));
 
+        MenuItem detailsItem = new MenuItem(
+                "Szczegóły",
+                LucideIcon.INFO.create(14, Color.web("#2563eb"), 1.6));
+        detailsItem.setOnAction(e -> onShowDetails.accept(item));
+
         MenuItem trashItem = new MenuItem(
                 "Przenieś do kosza (Delete)",
                 LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
@@ -638,7 +671,7 @@ public final class DriveListView implements DriveItemsView {
         deletePermanentlyItem.setOnAction(e -> onDeletePermanently.accept(item));
 
         menu.getItems().addAll(
-                cutItem, renameItem, descriptionItem, new SeparatorMenuItem(), trashItem, deletePermanentlyItem);
+                cutItem, renameItem, descriptionItem, detailsItem, new SeparatorMenuItem(), trashItem, deletePermanentlyItem);
         return menu;
     }
 
@@ -664,12 +697,17 @@ public final class DriveListView implements DriveItemsView {
                 LucideIcon.ROTATE_CCW.create(14, Color.web("#2563eb"), 1.6));
         restoreItem.setOnAction(e -> onRestoreFromTrash.accept(item));
 
+        MenuItem detailsItem = new MenuItem(
+                "Szczegóły",
+                LucideIcon.INFO.create(14, Color.web("#2563eb"), 1.6));
+        detailsItem.setOnAction(e -> onShowDetails.accept(item));
+
         MenuItem deletePermanentlyItem = new MenuItem(
                 "Usuń trwale (Delete)",
                 LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
         deletePermanentlyItem.setOnAction(e -> onDeletePermanently.accept(item));
 
-        menu.getItems().addAll(restoreItem, new SeparatorMenuItem(), deletePermanentlyItem);
+        menu.getItems().addAll(restoreItem, detailsItem, new SeparatorMenuItem(), deletePermanentlyItem);
         return menu;
     }
 }

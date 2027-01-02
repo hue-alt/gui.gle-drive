@@ -39,6 +39,7 @@ public final class PathBarView {
     private final Button duplicateButton;
     private final Button moveButton;
     private final Button renameButton;
+    private final Button detailsButton;
     private final Button trashButton;
     private final Button restoreButton;
     private final Button deletePermanentlyButton;
@@ -62,6 +63,7 @@ public final class PathBarView {
             Runnable onDuplicate,
             Runnable onMove,
             Runnable onRename,
+            Runnable onToggleDetails,
             Runnable onMoveToTrash,
             Runnable onRestoreFromTrash,
             Runnable onDeletePermanently,
@@ -168,6 +170,14 @@ public final class PathBarView {
                 "-fx-background-color: #f1f5f9; -fx-border-color: #94a3b8; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
         renameButton.setOnAction(e -> onRename.run());
 
+        detailsButton = new Button("", LucideIcon.INFO.create(15, Color.web("#334155"), 1.7));
+        detailsButton.setTooltip(new Tooltip("Pokaż lub ukryj panel szczegółów"));
+        UiStyles.styleModernButton(
+                detailsButton,
+                "-fx-background-color: #ffffff; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;",
+                "-fx-background-color: #eff6ff; -fx-border-color: #93c5fd; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
+        detailsButton.setOnAction(e -> onToggleDetails.run());
+
         trashButton = new Button("", LucideIcon.TRASH_2.create(15, Color.web("#dc2626"), 1.7));
         trashButton.setTooltip(new Tooltip("Przenieś zaznaczony element do kosza"));
         UiStyles.styleModernButton(
@@ -210,7 +220,7 @@ public final class PathBarView {
         HBox actionsBar = new HBox(
                 6,
                 uploadMenuButton, newFolderButton, downloadButton, starButton, duplicateButton, moveButton, renameButton, trashButton,
-                restoreButton, deletePermanentlyButton, emptyTrashButton);
+                restoreButton, deletePermanentlyButton, emptyTrashButton, detailsButton);
         actionsBar.setAlignment(Pos.CENTER_RIGHT);
         actionsBar.setMinWidth(Region.USE_PREF_SIZE);
 
@@ -386,6 +396,18 @@ public final class PathBarView {
         restoreButton.setDisable(!isLoggedIn || !inTrash || !hasSelection || isBusy);
         deletePermanentlyButton.setDisable(!isLoggedIn || !inTrash || !hasSelection || isBusy);
         emptyTrashButton.setDisable(!isLoggedIn || !inTrash || !hasTrashItems || isBusy);
+        detailsButton.setDisable(!isLoggedIn);
+    }
+
+    public void setDetailsPanelOpen(boolean open) {
+        detailsButton.setGraphic(LucideIcon.INFO.create(
+                15, Color.web(open ? "#1d4ed8" : "#334155"), open ? 2.0 : 1.7));
+        UiStyles.styleModernButton(
+                detailsButton,
+                open
+                        ? "-fx-background-color: #eff6ff; -fx-border-color: #93c5fd; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;"
+                        : "-fx-background-color: #ffffff; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;",
+                "-fx-background-color: #dbeafe; -fx-border-color: #60a5fa; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
     }
 
     private static void setNodeVisible(Node node, boolean visible) {

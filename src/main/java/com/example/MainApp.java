@@ -8,6 +8,7 @@ import com.example.ui.DriveGridView;
 import com.example.ui.DriveKeyHandler;
 import com.example.ui.DriveListView;
 import com.example.ui.FilterToolbarView;
+import com.example.ui.ItemDetailsPanel;
 import com.example.ui.PathBarView;
 import com.example.ui.StatusBarView;
 import com.example.ui.TopBarView;
@@ -67,6 +68,7 @@ public class MainApp extends Application {
                 () -> controller.duplicateItem(controller.getSelectedItem()),
                 () -> controller.promptMove(controller.getSelectedItem()),
                 () -> controller.promptRename(controller.getSelectedItem()),
+                controller::toggleDetailsPanel,
                 () -> controller.promptMoveToTrash(controller.getSelectedItem()),
                 () -> controller.promptRestoreFromTrash(controller.getSelectedItem()),
                 () -> controller.promptDeletePermanently(controller.getSelectedItem()),
@@ -94,6 +96,10 @@ public class MainApp extends Application {
                 controller::promptCreateFolder,
                 controller::promptMove,
                 controller::promptCreateShortcut,
+                controller::copyItemLink,
+                controller::copyItemDownloadLink,
+                controller::promptManagePermissions,
+                controller::showItemDetails,
                 controller::copyItemToClipboard,
                 controller::duplicateItem,
                 controller::cutItem,
@@ -127,6 +133,10 @@ public class MainApp extends Application {
                 controller::promptCreateFolder,
                 controller::promptMove,
                 controller::promptCreateShortcut,
+                controller::copyItemLink,
+                controller::copyItemDownloadLink,
+                controller::promptManagePermissions,
+                controller::showItemDetails,
                 controller::copyItemToClipboard,
                 controller::duplicateItem,
                 controller::cutItem,
@@ -153,8 +163,13 @@ public class MainApp extends Application {
         StackPane contentHost = new StackPane();
         VBox.setVgrow(contentHost, Priority.ALWAYS);
 
+        ItemDetailsPanel detailsPanel = new ItemDetailsPanel(
+                controller::closeDetailsPanel,
+                controller::promptManagePermissions,
+                controller::copyItemLink);
+
         controller.attachViews(
-                topBarView, pathBarView, filterToolbarView, gridView, listView, contentHost, statusBarView);
+                topBarView, pathBarView, filterToolbarView, gridView, listView, contentHost, statusBarView, detailsPanel);
         controller.renderBreadcrumbs();
         controller.updateActionButtonsState();
 
@@ -163,6 +178,7 @@ public class MainApp extends Application {
         BorderPane root = new BorderPane();
         root.setTop(topBarView.getRoot());
         root.setCenter(centerArea);
+        root.setRight(detailsPanel.getRoot());
         root.setBottom(statusBarView.getRoot());
 
         // Fallback drop target: files/folders dropped anywhere outside a hovered folder upload to the current folder.
