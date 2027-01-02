@@ -16,6 +16,11 @@ public interface DriveGateway {
         void onProgress(long uploadedBytes, long totalBytes);
     }
 
+    @FunctionalInterface
+    interface DownloadProgressListener {
+        void onProgress(long downloadedBytes, long totalBytes);
+    }
+
     AccountProfile fetchProfile(AccountId accountId);
     List<DriveItem> fetchAllMetadata(AccountId accountId);
     DriveItem createFolder(AccountId accountId, ItemId parentId, String name);
@@ -53,6 +58,17 @@ public interface DriveGateway {
     PageChanges fetchChanges(AccountId accountId, String pageToken);
     default void downloadFile(AccountId accountId, ItemId itemId, Path targetPath) {
         throw new UnsupportedOperationException("downloadFile is not supported by " + getClass().getSimpleName());
+    }
+    default void downloadFile(
+            AccountId accountId,
+            ItemId itemId,
+            Path targetPath,
+            long expectedTotalBytes,
+            DownloadProgressListener progressListener) {
+        downloadFile(accountId, itemId, targetPath);
+        if (progressListener != null && expectedTotalBytes >= 0) {
+            progressListener.onProgress(expectedTotalBytes, expectedTotalBytes);
+        }
     }
     default void exportFile(AccountId accountId, ItemId itemId, MimeType exportMimeType, Path targetPath) {
         throw new UnsupportedOperationException("exportFile is not supported by " + getClass().getSimpleName());

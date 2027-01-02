@@ -34,6 +34,7 @@ public final class PathBarView {
     private final HBox breadcrumbBox;
     private final MenuButton uploadMenuButton;
     private final Button newFolderButton;
+    private final Button downloadButton;
     private final Button starButton;
     private final Button duplicateButton;
     private final Button moveButton;
@@ -56,6 +57,7 @@ public final class PathBarView {
             Runnable onUploadFiles,
             Runnable onUploadFolder,
             Runnable onNewFolder,
+            Runnable onDownload,
             Runnable onToggleStarred,
             Runnable onDuplicate,
             Runnable onMove,
@@ -125,6 +127,14 @@ public final class PathBarView {
                 "-fx-background-color: #ffffff; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;",
                 "-fx-background-color: #eff6ff; -fx-border-color: #93c5fd; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
         newFolderButton.setOnAction(e -> onNewFolder.run());
+
+        downloadButton = new Button("", LucideIcon.DOWNLOAD.create(15, Color.web("#2563eb"), 1.7));
+        downloadButton.setTooltip(new Tooltip("Pobierz zaznaczony plik na dysk (Ctrl+Shift+D)"));
+        UiStyles.styleModernButton(
+                downloadButton,
+                "-fx-background-color: #ffffff; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;",
+                "-fx-background-color: #eff6ff; -fx-border-color: #93c5fd; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
+        downloadButton.setOnAction(e -> onDownload.run());
 
         starButton = new Button("", LucideIcon.STAR.create(15, Color.web("#334155"), 1.7));
         starButton.setTooltip(new Tooltip("Dodaj lub usuń gwiazdkę (Ctrl+S)"));
@@ -199,7 +209,7 @@ public final class PathBarView {
 
         HBox actionsBar = new HBox(
                 6,
-                uploadMenuButton, newFolderButton, starButton, duplicateButton, moveButton, renameButton, trashButton,
+                uploadMenuButton, newFolderButton, downloadButton, starButton, duplicateButton, moveButton, renameButton, trashButton,
                 restoreButton, deletePermanentlyButton, emptyTrashButton);
         actionsBar.setAlignment(Pos.CENTER_RIGHT);
         actionsBar.setMinWidth(Region.USE_PREF_SIZE);
@@ -326,6 +336,7 @@ public final class PathBarView {
             DriveSection section,
             boolean hasSelection,
             boolean selectedStarred,
+            boolean canDownload,
             boolean canDuplicate,
             boolean hasTrashItems,
             boolean isBusy) {
@@ -334,6 +345,7 @@ public final class PathBarView {
 
         setNodeVisible(uploadMenuButton, inMyDrive);
         setNodeVisible(newFolderButton, inMyDrive);
+        setNodeVisible(downloadButton, !inTrash);
         setNodeVisible(starButton, !inTrash);
         setNodeVisible(duplicateButton, !inTrash);
         setNodeVisible(moveButton, !inTrash);
@@ -346,6 +358,7 @@ public final class PathBarView {
 
         uploadMenuButton.setDisable(!isLoggedIn || !inMyDrive || isBusy);
         newFolderButton.setDisable(!isLoggedIn || !inMyDrive || isBusy);
+        downloadButton.setDisable(!canDownload || inTrash || isBusy);
         starButton.setDisable(!hasSelection || inTrash || isBusy);
         starButton.setGraphic(hasSelection && selectedStarred
                 ? LucideIcon.STAR.createFilled(15, Color.web("#f59e0b"), Color.web("#d97706"), 1.7)

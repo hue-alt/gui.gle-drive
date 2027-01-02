@@ -66,7 +66,11 @@ public final class DriveKeyHandler {
                 if (selected == null) {
                     yield false;
                 }
-                controller.duplicateItem(selected);
+                if (event.isShiftDown()) {
+                    controller.promptDownload(selected);
+                } else {
+                    controller.duplicateItem(selected);
+                }
                 yield true;
             }
             case X -> {

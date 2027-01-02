@@ -5,10 +5,12 @@ import com.example.core.DriveFilterCriteria.SearchScope;
 import com.example.core.DriveHierarchy;
 import com.example.core.DriveSection;
 import com.example.core.DriveSession;
+import com.example.core.FileDownloadService;
 import com.example.core.LocalUploadPlanner;
 import com.example.core.LocalUploadPlanner.PlannedFile;
 import com.example.core.LocalUploadPlanner.PlannedFolder;
 import com.example.core.LocalUploadPlanner.UploadPlan;
+import com.example.core.exception.ChecksumMismatchException;
 import com.example.core.exception.DriveException;
 import com.example.core.exception.WorkspaceExportException;
 import com.example.core.port.DriveGateway;
@@ -16,6 +18,7 @@ import com.example.google.GoogleAuthService;
 import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.ByteSize;
+import com.example.model.CloudFile;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
 import com.example.opener.ExternalAppLauncher;
@@ -61,11 +64,13 @@ public final class DriveBrowserController {
     private final Set<ItemId> inFlightMoves = new HashSet<>();
     private final DriveClipboard clipboard = new DriveClipboard();
     private final LocalFileMaterializer fileMaterializer;
+    private final FileDownloadService fileDownloadService;
     private final ExternalAppLauncher appLauncher;
 
     private DriveSession session;
     private DriveSession sharedSession;
     private Path lastUploadDirectory;
+    private Path lastDownloadDirectory;
     private boolean isLoggedIn = false;
     private boolean isBusy = false;
 
@@ -87,6 +92,7 @@ public final class DriveBrowserController {
         this.session = new DriveSession(accountId);
         this.sharedSession = new DriveSession(accountId);
         this.fileMaterializer = new LocalFileMaterializer(driveGateway, Path.of(".cache", "opened"));
+        this.fileDownloadService = new FileDownloadService(driveGateway);
         this.appLauncher = new ExternalAppLauncher();
     }
 
@@ -490,10 +496,12 @@ public final class DriveBrowserController {
         boolean hasSelection = selected != null;
         DriveSection section = session.getActiveSection();
         boolean selectedStarred = hasSelection && selected.starred();
+        boolean canDownload = section != DriveSection.TRASH && hasSelection && selected.isSupportingDownloads()
+                && !selected.trashed();
         boolean canDuplicate = section != DriveSection.TRASH && hasSelection && !selected.isNavigable()
                 && !selected.trashed();
         pathBarView.updateActionButtonsState(
-                isLoggedIn, section, hasSelection, selectedStarred, canDuplicate, hasTrashItems(), isBusy);
+                isLoggedIn, section, hasSelection, selectedStarred, canDownload, canDuplicate, hasTrashItems(), isBusy);
     }
 
     public boolean canMoveById(ItemId itemId, ItemId targetFolderId) {
@@ -649,6 +657,103 @@ public final class DriveBrowserController {
                 lastUploadDirectory = parentDir;
             }
             uploadPaths(List.of(selected));
+        });
+    }
+
+    public void promptDownload(DriveItem item) {
+        if (!canInteract() || isInTrash() || item == null || item.trashed()) {
+            return;
+        }
+        if (!(item instanceof CloudFile cloudFile)) {
+            statusBarView.setStatus("Pobieranie bezpośrednie jest dostępne tylko dla plików binarnych.");
+            return;
+        }
+        Window owner = contentHost != null && contentHost.getScene() != null
+                ? contentHost.getScene().getWindow()
+                : null;
+        DriveDialogs.showSaveFileDialog(owner, lastDownloadDirectory, cloudFile.name()).ifPresent(targetPath -> {
+            Path parentDir = targetPath.getParent();
+            if (parentDir != null) {
+                lastDownloadDirectory = parentDir;
+            }
+            downloadCloudFile(cloudFile, targetPath);
+        });
+    }
+
+    private void downloadCloudFile(CloudFile file, Path targetPath) {
+        long knownTotalBytes = file.displaySize().isKnown() ? file.displaySize().bytes() : -1L;
+        String totalFormatted = knownTotalBytes >= 0 ? ByteSize.ofBytes(knownTotalBytes).formatted() : null;
+        String startMessage = knownTotalBytes >= 0
+                ? "Pobieranie \"" + file.name() + "\" (0 B / " + totalFormatted + ")..."
+                : "Pobieranie \"" + file.name() + "\"...";
+        setBusy(true, startMessage);
+        statusBarView.setUploadProgress(
+                knownTotalBytes > 0 ? 0.0 : ProgressBar.INDETERMINATE_PROGRESS,
+                startMessage);
+
+        AtomicInteger lastPercent = new AtomicInteger(-1);
+        AtomicLong lastUpdateNanos = new AtomicLong(0L);
+
+        executor.submit(() -> {
+            try {
+                FileDownloadService.DownloadResult result = fileDownloadService.downloadBinaryFile(
+                        accountId,
+                        file,
+                        targetPath,
+                        (downloadedBytes, totalBytes) -> {
+                            long now = System.nanoTime();
+                            boolean enoughTimePassed = (now - lastUpdateNanos.get()) >= 50_000_000L;
+                            if (totalBytes > 0) {
+                                long clamped = Math.min(downloadedBytes, totalBytes);
+                                double ratio = Math.max(0.0, Math.min(1.0, (double) clamped / totalBytes));
+                                int percent = (int) Math.round(ratio * 100.0);
+                                boolean isFinal = clamped >= totalBytes;
+                                boolean percentChanged = percent != lastPercent.get();
+                                if (!isFinal && (!percentChanged || !enoughTimePassed)) {
+                                    return;
+                                }
+                                lastPercent.set(percent);
+                                lastUpdateNanos.set(now);
+                                String downloadedFormatted = ByteSize.ofBytes(clamped).formatted();
+                                String totalFmt = ByteSize.ofBytes(totalBytes).formatted();
+                                String msg = isFinal
+                                        ? "Weryfikacja sumy MD5 dla \"" + file.name() + "\"..."
+                                        : "Pobieranie \"" + file.name() + "\" (" + downloadedFormatted + " / " + totalFmt + ")...";
+                                Platform.runLater(() -> statusBarView.setUploadProgress(ratio, msg));
+                            } else {
+                                if (!enoughTimePassed) {
+                                    return;
+                                }
+                                lastUpdateNanos.set(now);
+                                String msg = downloadedBytes > 0
+                                        ? "Pobieranie \"" + file.name() + "\" (" + ByteSize.ofBytes(downloadedBytes).formatted() + ")..."
+                                        : "Pobieranie \"" + file.name() + "\"...";
+                                Platform.runLater(() -> statusBarView.setUploadProgress(ProgressBar.INDETERMINATE_PROGRESS, msg));
+                            }
+                        });
+
+                String sizeFormatted = ByteSize.ofBytes(result.bytesDownloaded()).formatted();
+                String verificationNote = result.isVerified()
+                        ? "MD5 zweryfikowano"
+                        : "brak sumy MD5 na serwerze";
+                String summary = "Pobrano \"" + file.name() + "\" (" + sizeFormatted + ", "
+                        + verificationNote + ") → " + result.targetPath().getFileName();
+                Platform.runLater(() -> {
+                    statusBarView.hideUploadProgress();
+                    setBusy(false, summary);
+                });
+            } catch (ChecksumMismatchException e) {
+                Platform.runLater(() -> {
+                    statusBarView.hideUploadProgress();
+                    setBusy(false, "Błąd weryfikacji MD5 dla \"" + file.name() + "\" — plik nie został zapisany.");
+                    DriveDialogs.showChecksumMismatchError(file.name(), e.expectedMd5(), e.actualMd5());
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    statusBarView.hideUploadProgress();
+                    setBusy(false, "Błąd podczas pobierania \"" + file.name() + "\": " + e.getMessage());
+                });
+            }
         });
     }
 

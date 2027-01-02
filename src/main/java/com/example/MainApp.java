@@ -62,6 +62,7 @@ public class MainApp extends Application {
                 controller::promptUploadFiles,
                 controller::promptUploadFolder,
                 controller::promptCreateFolder,
+                () -> controller.promptDownload(controller.getSelectedItem()),
                 () -> controller.toggleStarred(controller.getSelectedItem()),
                 () -> controller.duplicateItem(controller.getSelectedItem()),
                 () -> controller.promptMove(controller.getSelectedItem()),
@@ -86,6 +87,7 @@ public class MainApp extends Application {
         DriveGridView gridView = new DriveGridView(
                 controller::enterFolder,
                 controller::openItem,
+                controller::promptDownload,
                 controller::promptUploadFiles,
                 controller::promptUploadFolder,
                 controller::promptCreateFolder,
@@ -114,6 +116,7 @@ public class MainApp extends Application {
         DriveListView listView = new DriveListView(
                 controller::enterFolder,
                 controller::openItem,
+                controller::promptDownload,
                 controller::promptUploadFiles,
                 controller::promptUploadFolder,
                 controller::promptCreateFolder,

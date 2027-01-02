@@ -54,6 +54,7 @@ public final class DriveListView implements DriveItemsView {
 
     private final Consumer<ItemId> onEnterFolder;
     private final Consumer<DriveItem> onOpenFile;
+    private final Consumer<DriveItem> onDownload;
     private final Consumer<DriveItem> onMove;
     private final Consumer<DriveItem> onCopy;
     private final Consumer<DriveItem> onDuplicate;
@@ -80,6 +81,7 @@ public final class DriveListView implements DriveItemsView {
     public DriveListView(
             Consumer<ItemId> onEnterFolder,
             Consumer<DriveItem> onOpenFile,
+            Consumer<DriveItem> onDownload,
             Runnable onUploadFiles,
             Runnable onUploadFolder,
             Runnable onNewFolder,
@@ -106,6 +108,7 @@ public final class DriveListView implements DriveItemsView {
             BooleanSupplier canInteract) {
         this.onEnterFolder = onEnterFolder;
         this.onOpenFile = onOpenFile;
+        this.onDownload = onDownload;
         this.onMove = onMove;
         this.onCopy = onCopy;
         this.onDuplicate = onDuplicate;
@@ -535,7 +538,15 @@ public final class DriveListView implements DriveItemsView {
         } else {
             MenuItem openItem = new MenuItem("Otwórz", LucideIcon.FILE.create(14, Color.web("#2563eb"), 1.6));
             openItem.setOnAction(e -> onOpenFile.accept(item));
-            menu.getItems().addAll(openItem, new SeparatorMenuItem());
+            menu.getItems().add(openItem);
+            if (item.isSupportingDownloads()) {
+                MenuItem downloadItem = new MenuItem(
+                        "Pobierz... (Ctrl+Shift+D)",
+                        LucideIcon.DOWNLOAD.create(14, Color.web("#2563eb"), 1.6));
+                downloadItem.setOnAction(e -> onDownload.accept(item));
+                menu.getItems().add(downloadItem);
+            }
+            menu.getItems().add(new SeparatorMenuItem());
         }
         MenuItem starItem = new MenuItem(
                 item.starred() ? "Usuń gwiazdkę (Ctrl+S)" : "Dodaj gwiazdkę (Ctrl+S)",
