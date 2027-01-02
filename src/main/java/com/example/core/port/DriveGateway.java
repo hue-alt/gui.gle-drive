@@ -4,9 +4,11 @@ import com.example.core.PageChanges;
 import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
+import com.example.model.DrivePermission;
 import com.example.model.ItemId;
 import com.example.model.ItemLinks;
 import com.example.model.MimeType;
+import com.example.model.PermissionRole;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -66,6 +68,26 @@ public interface DriveGateway {
     }
     default ItemLinks fetchItemLinks(AccountId accountId, ItemId itemId) {
         throw new UnsupportedOperationException("fetchItemLinks is not supported by " + getClass().getSimpleName());
+    }
+    default List<DrivePermission> listPermissions(AccountId accountId, ItemId itemId) {
+        throw new UnsupportedOperationException("listPermissions is not supported by " + getClass().getSimpleName());
+    }
+    default DrivePermission shareWithUser(
+            AccountId accountId,
+            ItemId itemId,
+            String emailAddress,
+            PermissionRole role) {
+        throw new UnsupportedOperationException("shareWithUser is not supported by " + getClass().getSimpleName());
+    }
+    default DrivePermission updatePermissionRole(
+            AccountId accountId,
+            ItemId itemId,
+            String permissionId,
+            PermissionRole newRole) {
+        throw new UnsupportedOperationException("updatePermissionRole is not supported by " + getClass().getSimpleName());
+    }
+    default void removePermission(AccountId accountId, ItemId itemId, String permissionId) {
+        throw new UnsupportedOperationException("removePermission is not supported by " + getClass().getSimpleName());
     }
     String fetchStartPageToken(AccountId accountId);
     PageChanges fetchChanges(AccountId accountId, String pageToken);

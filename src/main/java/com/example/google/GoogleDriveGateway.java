@@ -7,9 +7,11 @@ import com.example.core.port.DriveGateway;
 import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
+import com.example.model.DrivePermission;
 import com.example.model.ItemId;
 import com.example.model.ItemLinks;
 import com.example.model.MimeType;
+import com.example.model.PermissionRole;
 import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.client.googleapis.media.MediaHttpUploader;
 import com.google.api.client.http.FileContent;
@@ -19,6 +21,8 @@ import com.google.api.services.drive.model.Change;
 import com.google.api.services.drive.model.ChangeList;
 import com.google.api.services.drive.model.File;
 import com.google.api.services.drive.model.FileList;
+import com.google.api.services.drive.model.Permission;
+import com.google.api.services.drive.model.PermissionList;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -37,6 +41,8 @@ public class GoogleDriveGateway implements DriveGateway {
     private static final String LIST_FIELDS = "nextPageToken,files(" + FILE_FIELDS + ")";
     private static final String CHANGES_FIELDS = "nextPageToken,newStartPageToken,changes(fileId,removed,file(" + FILE_FIELDS + "))";
     private static final String ABOUT_FIELDS = "user(emailAddress,displayName,photoLink),storageQuota(limit,usage)";
+    private static final String PERMISSION_FIELDS = "id,type,role,emailAddress,displayName,domain";
+    private static final String PERMISSIONS_LIST_FIELDS = "nextPageToken,permissions(" + PERMISSION_FIELDS + ")";
     private static final String DEFAULT_UPLOAD_MIME_TYPE = "application/octet-stream";
     private static final int PAGE_SIZE = 1000;
 
@@ -430,6 +436,115 @@ public class GoogleDriveGateway implements DriveGateway {
         } catch (IOException e) {
             throw new DriveSyncException(
                     "Failed to fetch links for item " + itemId.value() + " from Google Drive", e);
+        }
+    }
+
+    @Override
+    public List<DrivePermission> listPermissions(AccountId accountId, ItemId itemId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        List<DrivePermission> result = new ArrayList<>();
+        String pageToken = null;
+        try {
+            do {
+                PermissionList list = drive.permissions().list(itemId.value())
+                        .setSupportsAllDrives(true)
+                        .setPageSize(100)
+                        .setPageToken(pageToken)
+                        .setFields(PERMISSIONS_LIST_FIELDS)
+                        .execute();
+                if (list.getPermissions() != null) {
+                    for (Permission permission : list.getPermissions()) {
+                        result.add(GoogleDriveMapper.toDrivePermission(permission));
+                    }
+                }
+                pageToken = list.getNextPageToken();
+            } while (pageToken != null && !pageToken.isBlank());
+            return result;
+        } catch (IOException e) {
+            throw new DriveSyncException(
+                    "Failed to list permissions for item " + itemId.value() + " on Google Drive", e);
+        }
+    }
+
+    @Override
+    public DrivePermission shareWithUser(
+            AccountId accountId,
+            ItemId itemId,
+            String emailAddress,
+            PermissionRole role) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Objects.requireNonNull(role, "role must not be null");
+        if (emailAddress == null || emailAddress.isBlank() || !emailAddress.contains("@")) {
+            throw new IllegalArgumentException("Valid email address is required");
+        }
+        if (!role.isAssignable()) {
+            throw new IllegalArgumentException("Role is not assignable: " + role);
+        }
+        Drive drive = clientProvider.apply(accountId);
+        Permission payload = new Permission()
+                .setType("user")
+                .setRole(role.apiValue())
+                .setEmailAddress(emailAddress.trim());
+        try {
+            Permission created = drive.permissions().create(itemId.value(), payload)
+                    .setSupportsAllDrives(true)
+                    .setSendNotificationEmail(true)
+                    .setFields(PERMISSION_FIELDS)
+                    .execute();
+            return GoogleDriveMapper.toDrivePermission(created);
+        } catch (IOException e) {
+            throw new DriveSyncException(
+                    "Failed to share item " + itemId.value() + " with " + emailAddress.trim(), e);
+        }
+    }
+
+    @Override
+    public DrivePermission updatePermissionRole(
+            AccountId accountId,
+            ItemId itemId,
+            String permissionId,
+            PermissionRole newRole) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Objects.requireNonNull(newRole, "newRole must not be null");
+        if (permissionId == null || permissionId.isBlank()) {
+            throw new IllegalArgumentException("permissionId must not be blank");
+        }
+        if (!newRole.isAssignable()) {
+            throw new IllegalArgumentException("Role is not assignable: " + newRole);
+        }
+        Drive drive = clientProvider.apply(accountId);
+        Permission payload = new Permission().setRole(newRole.apiValue());
+        try {
+            Permission updated = drive.permissions().update(itemId.value(), permissionId.trim(), payload)
+                    .setSupportsAllDrives(true)
+                    .setFields(PERMISSION_FIELDS)
+                    .execute();
+            return GoogleDriveMapper.toDrivePermission(updated);
+        } catch (IOException e) {
+            throw new DriveSyncException(
+                    "Failed to update permission " + permissionId + " for item " + itemId.value(), e);
+        }
+    }
+
+    @Override
+    public void removePermission(AccountId accountId, ItemId itemId, String permissionId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        if (permissionId == null || permissionId.isBlank()) {
+            throw new IllegalArgumentException("permissionId must not be blank");
+        }
+        Drive drive = clientProvider.apply(accountId);
+        try {
+            drive.permissions().delete(itemId.value(), permissionId.trim())
+                    .setSupportsAllDrives(true)
+                    .execute();
+        } catch (IOException e) {
+            throw new DriveSyncException(
+                    "Failed to remove permission " + permissionId + " from item " + itemId.value(), e);
         }
     }
 

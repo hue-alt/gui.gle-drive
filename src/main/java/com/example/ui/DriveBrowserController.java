@@ -564,6 +564,23 @@ public final class DriveBrowserController {
         });
     }
 
+    public void promptManagePermissions(DriveItem item) {
+        if (!canInteract() || isInTrash() || item == null || item.trashed()) {
+            return;
+        }
+        DriveItem current = allItemsById.getOrDefault(item.id(), item);
+        Window owner = contentHost != null && contentHost.getScene() != null
+                ? contentHost.getScene().getWindow()
+                : null;
+        SharePermissionsDialog.show(
+                owner,
+                accountId,
+                current,
+                driveGateway,
+                executor,
+                () -> copyItemLink(current));
+    }
+
     public void copyItemLink(DriveItem item) {
         if (!canInteract() || item == null) {
             return;

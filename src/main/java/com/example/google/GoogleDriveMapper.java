@@ -6,13 +6,16 @@ import com.example.model.ByteSize;
 import com.example.model.CloudFile;
 import com.example.model.DriveFolder;
 import com.example.model.DriveItem;
+import com.example.model.DrivePermission;
 import com.example.model.GoogleWorkspaceDoc;
 import com.example.model.ItemId;
 import com.example.model.MimeType;
+import com.example.model.PermissionRole;
 import com.example.model.StorageQuota;
 import com.google.api.client.util.DateTime;
 import com.google.api.services.drive.model.About;
 import com.google.api.services.drive.model.File;
+import com.google.api.services.drive.model.Permission;
 import com.google.api.services.drive.model.User;
 
 import java.time.Instant;
@@ -75,6 +78,18 @@ public final class GoogleDriveMapper {
             return null;
         }
         return link.trim();
+    }
+
+    public static DrivePermission toDrivePermission(Permission permission) {
+        Objects.requireNonNull(permission, "permission must not be null");
+        String id = permission.getId() != null ? permission.getId() : "";
+        return new DrivePermission(
+                id,
+                permission.getType(),
+                PermissionRole.fromApiValue(permission.getRole()),
+                permission.getEmailAddress(),
+                permission.getDisplayName(),
+                permission.getDomain());
     }
 
     public static AccountProfile toAccountProfile(AccountId accountId, About about, Instant syncedAt) {

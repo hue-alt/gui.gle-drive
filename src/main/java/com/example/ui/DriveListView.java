@@ -67,6 +67,7 @@ public final class DriveListView implements DriveItemsView {
     private final Consumer<DriveItem> onCreateShortcut;
     private final Consumer<DriveItem> onCopyLink;
     private final Consumer<DriveItem> onCopyDownloadLink;
+    private final Consumer<DriveItem> onManagePermissions;
     private final Consumer<DriveItem> onCopy;
     private final Consumer<DriveItem> onDuplicate;
     private final Consumer<DriveItem> onCut;
@@ -103,6 +104,7 @@ public final class DriveListView implements DriveItemsView {
             Consumer<DriveItem> onCreateShortcut,
             Consumer<DriveItem> onCopyLink,
             Consumer<DriveItem> onCopyDownloadLink,
+            Consumer<DriveItem> onManagePermissions,
             Consumer<DriveItem> onCopy,
             Consumer<DriveItem> onDuplicate,
             Consumer<DriveItem> onCut,
@@ -133,6 +135,7 @@ public final class DriveListView implements DriveItemsView {
         this.onCreateShortcut = onCreateShortcut;
         this.onCopyLink = onCopyLink;
         this.onCopyDownloadLink = onCopyDownloadLink;
+        this.onManagePermissions = onManagePermissions;
         this.onCopy = onCopy;
         this.onDuplicate = onDuplicate;
         this.onCut = onCut;
@@ -612,6 +615,10 @@ public final class DriveListView implements DriveItemsView {
                 LucideIcon.LINK.create(14, Color.web("#2563eb"), 1.6));
         copyLinkItem.setOnAction(e -> onCopyLink.accept(item));
 
+        MenuItem shareItem = new MenuItem("Udostępnij...",
+                LucideIcon.USERS.create(14, Color.web("#4f46e5"), 1.6));
+        shareItem.setOnAction(e -> onManagePermissions.accept(item));
+
         if (!item.isNavigable()) {
             MenuItem copyItem = new MenuItem("Kopiuj (Ctrl+C)", LucideIcon.COPY.create(14, Color.web("#334155"), 1.6));
             copyItem.setOnAction(e -> onCopy.accept(item));
@@ -620,7 +627,7 @@ public final class DriveListView implements DriveItemsView {
                     LucideIcon.COPY.create(14, Color.web("#2563eb"), 1.6));
             duplicateItem.setOnAction(e -> onDuplicate.accept(item));
 
-            menu.getItems().addAll(starItem, copyLinkItem);
+            menu.getItems().addAll(starItem, shareItem, copyLinkItem);
             if (item instanceof CloudFile) {
                 MenuItem copyDownloadLinkItem = new MenuItem("Kopiuj link do pobrania",
                         LucideIcon.DOWNLOAD.create(14, Color.web("#0f766e"), 1.6));
@@ -630,7 +637,7 @@ public final class DriveListView implements DriveItemsView {
             menu.getItems().addAll(new SeparatorMenuItem(), moveItem, shortcutItem, copyItem, duplicateItem);
         } else {
             Menu colorMenu = createFolderColorMenu(item);
-            menu.getItems().addAll(starItem, copyLinkItem, colorMenu, new SeparatorMenuItem(), moveItem, shortcutItem);
+            menu.getItems().addAll(starItem, shareItem, copyLinkItem, colorMenu, new SeparatorMenuItem(), moveItem, shortcutItem);
         }
 
         MenuItem cutItem = new MenuItem("Wytnij (Ctrl+X)", LucideIcon.SCISSORS.create(14, Color.web("#334155"), 1.6));
