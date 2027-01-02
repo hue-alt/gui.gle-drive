@@ -333,6 +333,7 @@ public final class FilterToolbarView {
         scopeToggle.setManaged(showScope);
         String prompt = switch (this.activeSection) {
             case MYSECTION -> "Szukaj po nazwie... (Ctrl+F)";
+            case SHARED_WITH_ME -> "Szukaj w udostępnionych... (Ctrl+F)";
             case STARRED -> "Szukaj w oznaczonych gwiazdką... (Ctrl+F)";
             case TRASH -> "Szukaj w koszu... (Ctrl+F)";
         };

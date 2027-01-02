@@ -115,4 +115,27 @@ class GoogleDriveMapperTest {
         assertEquals(ByteSize.ofBytes(10240L), profile.quota().limit());
         assertEquals(syncedAt, profile.lastSyncedAt());
     }
+
+    @Test
+    void mapsSharedWithMeFlagFromSharedWithMeTimeOrOwnedByMeFalse() {
+        File sharedByTime = new File()
+                .setId("shared-1")
+                .setName("Udostepniony.pdf")
+                .setMimeType("application/pdf")
+                .setSharedWithMeTime(new DateTime(1_700_000_000_000L));
+        File sharedByOwnership = new File()
+                .setId("shared-2")
+                .setName("FolderZespolu")
+                .setMimeType(GoogleDriveMapper.FOLDER_MIME_TYPE)
+                .setOwnedByMe(false);
+        File ownedFile = new File()
+                .setId("own-1")
+                .setName("MojPlik.pdf")
+                .setMimeType("application/pdf")
+                .setOwnedByMe(true);
+
+        assertTrue(GoogleDriveMapper.toDriveItem(accountId, sharedByTime).sharedWithMe());
+        assertTrue(GoogleDriveMapper.toDriveItem(accountId, sharedByOwnership).sharedWithMe());
+        assertFalse(GoogleDriveMapper.toDriveItem(accountId, ownedFile).sharedWithMe());
+    }
 }

@@ -18,10 +18,11 @@ import java.util.function.Consumer;
 
 public final class TopBarView {
     private static final double QUOTA_BAR_WIDTH = 120.0;
-    private static final String SECTION_ACTIVE_STYLE = "-fx-background-color: #eff6ff; -fx-text-fill: #1d4ed8; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
-    private static final String SECTION_STARRED_ACTIVE_STYLE = "-fx-background-color: #fffbeb; -fx-text-fill: #b45309; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
-    private static final String SECTION_TRASH_ACTIVE_STYLE = "-fx-background-color: #fef2f2; -fx-text-fill: #dc2626; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 11 5 11; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
-    private static final String SECTION_INACTIVE_STYLE = "-fx-background-color: transparent; -fx-text-fill: #475569; -fx-font-size: 12.5px; -fx-font-weight: 500; -fx-padding: 5 11 5 11; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
+    private static final String SECTION_ACTIVE_STYLE = "-fx-background-color: #eff6ff; -fx-text-fill: #1d4ed8; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 9 5 9; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
+    private static final String SECTION_SHARED_ACTIVE_STYLE = "-fx-background-color: #eef2ff; -fx-text-fill: #4f46e5; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 9 5 9; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
+    private static final String SECTION_STARRED_ACTIVE_STYLE = "-fx-background-color: #fffbeb; -fx-text-fill: #b45309; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 9 5 9; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
+    private static final String SECTION_TRASH_ACTIVE_STYLE = "-fx-background-color: #fef2f2; -fx-text-fill: #dc2626; -fx-font-size: 12.5px; -fx-font-weight: 600; -fx-padding: 5 9 5 9; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
+    private static final String SECTION_INACTIVE_STYLE = "-fx-background-color: transparent; -fx-text-fill: #475569; -fx-font-size: 12.5px; -fx-font-weight: 500; -fx-padding: 5 9 5 9; -fx-background-radius: 6; -fx-cursor: hand; -fx-font-family: 'Plus Jakarta Sans';";
 
     private final HBox root;
     private final Button loginButton;
@@ -29,6 +30,7 @@ public final class TopBarView {
     private final Button logoutButton;
     private final HBox sectionSwitchBox;
     private final Button myDriveButton;
+    private final Button sharedSectionButton;
     private final Button starredSectionButton;
     private final Button trashSectionButton;
     private final Label accountLabel;
@@ -37,6 +39,7 @@ public final class TopBarView {
     private final Region quotaFill;
 
     private DriveSection activeSection = DriveSection.MYSECTION;
+    private int sharedCount = 0;
     private int starredCount = 0;
     private int trashCount = 0;
 
@@ -72,6 +75,12 @@ public final class TopBarView {
         myDriveButton.setTooltip(new Tooltip("Przejdź do widoku Mój dysk"));
         myDriveButton.setOnAction(e -> onSectionSelected.accept(DriveSection.MYSECTION));
 
+        sharedSectionButton = new Button("Udostępnione");
+        sharedSectionButton.setGraphicTextGap(6);
+        sharedSectionButton.setFocusTraversable(false);
+        sharedSectionButton.setTooltip(new Tooltip("Przejdź do widoku Udostępnione dla mnie"));
+        sharedSectionButton.setOnAction(e -> onSectionSelected.accept(DriveSection.SHARED_WITH_ME));
+
         starredSectionButton = new Button("Gwiazdki");
         starredSectionButton.setGraphicTextGap(6);
         starredSectionButton.setFocusTraversable(false);
@@ -84,7 +93,7 @@ public final class TopBarView {
         trashSectionButton.setTooltip(new Tooltip("Przejdź do widoku Kosz"));
         trashSectionButton.setOnAction(e -> onSectionSelected.accept(DriveSection.TRASH));
 
-        sectionSwitchBox = new HBox(2, myDriveButton, starredSectionButton, trashSectionButton);
+        sectionSwitchBox = new HBox(2, myDriveButton, sharedSectionButton, starredSectionButton, trashSectionButton);
         sectionSwitchBox.setAlignment(Pos.CENTER_LEFT);
         sectionSwitchBox.setPadding(new Insets(2));
         sectionSwitchBox.setStyle(
@@ -172,6 +181,7 @@ public final class TopBarView {
         sectionSwitchBox.setVisible(authenticated);
         sectionSwitchBox.setManaged(authenticated);
         myDriveButton.setDisable(!authenticated);
+        sharedSectionButton.setDisable(!authenticated);
         starredSectionButton.setDisable(!authenticated);
         trashSectionButton.setDisable(!authenticated);
     }
@@ -179,6 +189,11 @@ public final class TopBarView {
     public void setActiveSection(DriveSection section) {
         this.activeSection = section != null ? section : DriveSection.MYSECTION;
         updateSectionStyles();
+    }
+
+    public void setSharedCount(int count) {
+        this.sharedCount = Math.max(0, count);
+        sharedSectionButton.setText(sharedCount > 0 ? "Udostępnione (" + sharedCount + ")" : "Udostępnione");
     }
 
     public void setStarredCount(int count) {
@@ -193,11 +208,15 @@ public final class TopBarView {
 
     private void updateSectionStyles() {
         boolean inMyDrive = activeSection == DriveSection.MYSECTION;
+        boolean inShared = activeSection == DriveSection.SHARED_WITH_ME;
         boolean inStarred = activeSection == DriveSection.STARRED;
         boolean inTrash = activeSection == DriveSection.TRASH;
 
         myDriveButton.setStyle(inMyDrive ? SECTION_ACTIVE_STYLE : SECTION_INACTIVE_STYLE);
         myDriveButton.setGraphic(LucideIcon.HOME.create(14, Color.web(inMyDrive ? "#1d4ed8" : "#475569"), 1.7));
+
+        sharedSectionButton.setStyle(inShared ? SECTION_SHARED_ACTIVE_STYLE : SECTION_INACTIVE_STYLE);
+        sharedSectionButton.setGraphic(LucideIcon.USERS.create(14, Color.web(inShared ? "#4f46e5" : "#475569"), 1.7));
 
         starredSectionButton.setStyle(inStarred ? SECTION_STARRED_ACTIVE_STYLE : SECTION_INACTIVE_STYLE);
         starredSectionButton.setGraphic(inStarred
@@ -214,6 +233,7 @@ public final class TopBarView {
             refreshButton.setDisable(true);
             logoutButton.setDisable(true);
             myDriveButton.setDisable(true);
+            sharedSectionButton.setDisable(true);
             starredSectionButton.setDisable(true);
             trashSectionButton.setDisable(true);
         } else {
@@ -222,6 +242,7 @@ public final class TopBarView {
             refreshButton.setDisable(!loggedIn);
             logoutButton.setDisable(!loggedIn);
             myDriveButton.setDisable(!loggedIn);
+            sharedSectionButton.setDisable(!loggedIn);
             starredSectionButton.setDisable(!loggedIn);
             trashSectionButton.setDisable(!loggedIn);
         }

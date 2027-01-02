@@ -2,7 +2,10 @@ package com.example.model;
 
 import java.time.Instant;
 
-public record DriveFolder(ItemId id, AccountId accountId, String name, MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred)  implements DriveItem{
+public record DriveFolder(ItemId id, AccountId accountId, String name, MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred, boolean sharedWithMe) implements DriveItem {
+    public DriveFolder(ItemId id, AccountId accountId, String name, MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred) {
+        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, false);
+    }
     @Override
     public String defaultAction(){
         return "Otwórz folder";

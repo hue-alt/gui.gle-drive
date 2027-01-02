@@ -203,4 +203,31 @@ class DriveHierarchyTest {
         assertFalse(DriveHierarchy.withStarred(starredFile, false).starred());
         assertEquals(2, DriveHierarchy.countStarred(List.of(starredFolder, starredFile, normalFile, trashedStarred)));
     }
+
+    @Test
+    void detectsTopLevelSharedItemsAndFormatsSharedPaths() {
+        DriveFolder sharedFolder = new DriveFolder(
+                new ItemId("shf1"), ACCOUNT, "Zespół", FOLDER_MIME, ItemId.root(), Instant.EPOCH, false, false, true);
+        CloudFile nestedSharedFile = new CloudFile(
+                new ItemId("shc1"), ACCOUNT, "plan.pdf", PDF_MIME, sharedFolder.id(), Instant.EPOCH, false, false,
+                ByteSize.ofBytes(120), "md5", true);
+        CloudFile topLevelSharedFile = new CloudFile(
+                new ItemId("shc2"), ACCOUNT, "prezentacja.pdf", PDF_MIME, ItemId.root(), Instant.EPOCH, false, false,
+                ByteSize.ofBytes(240), "md5", true);
+        CloudFile ownFile = file("own1", "moje.pdf", ItemId.root());
+
+        Map<ItemId, DriveItem> all = Map.of(
+                sharedFolder.id(), sharedFolder,
+                nestedSharedFile.id(), nestedSharedFile,
+                topLevelSharedFile.id(), topLevelSharedFile,
+                ownFile.id(), ownFile);
+
+        assertTrue(DriveHierarchy.isTopLevelShared(sharedFolder, all));
+        assertFalse(DriveHierarchy.isTopLevelShared(nestedSharedFile, all));
+        assertTrue(DriveHierarchy.isTopLevelShared(topLevelSharedFile, all));
+        assertFalse(DriveHierarchy.isTopLevelShared(ownFile, all));
+        assertEquals(2, DriveHierarchy.countTopLevelShared(all));
+        assertEquals("Udostępnione / Zespół", DriveHierarchy.formatFolderPath(sharedFolder.id(), all));
+        assertTrue(DriveHierarchy.withStarred(topLevelSharedFile, true).sharedWithMe());
+    }
 }

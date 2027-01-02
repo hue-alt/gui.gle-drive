@@ -11,6 +11,9 @@ public sealed interface DriveItem permits DriveFolder, CloudFile, GoogleWorkspac
     Instant modifiedTime();
     boolean trashed();
     boolean starred();
+    default boolean sharedWithMe() {
+        return false;
+    }
     String defaultAction();
     boolean isNavigable();
     boolean isSupportingDownloads();

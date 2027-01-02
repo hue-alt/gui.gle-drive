@@ -245,6 +245,56 @@ public final class PathBarView {
         forwardButton.setDisable(!canGoForward);
     }
 
+    public void renderSharedBreadcrumbs(
+            ItemId currentSharedFolderId,
+            List<DriveItem> path,
+            boolean canGoBack,
+            boolean canGoForward) {
+        breadcrumbBox.getChildren().clear();
+        boolean atRoot = currentSharedFolderId == null || currentSharedFolderId.equals(ItemId.root());
+
+        Button rootButton = createPlainBreadcrumbButton(
+                DriveHierarchy.SHARED_LABEL,
+                LucideIcon.USERS.create(14, Color.web("#4f46e5"), 1.7),
+                atRoot);
+        rootButton.setOnAction(e -> onEnterFolder.accept(ItemId.root()));
+        breadcrumbBox.getChildren().add(rootButton);
+
+        for (int i = 0; i < path.size(); i++) {
+            DriveItem folder = path.get(i);
+            boolean isCurrent = (i == path.size() - 1);
+
+            breadcrumbBox.getChildren().add(LucideIcon.CHEVRON_RIGHT.create(14, Color.web("#94a3b8"), 1.6));
+
+            Button crumb = createPlainBreadcrumbButton(folder.name(), null, isCurrent);
+            if (!isCurrent) {
+                ItemId targetId = folder.id();
+                crumb.setOnAction(e -> onEnterFolder.accept(targetId));
+            }
+            breadcrumbBox.getChildren().add(crumb);
+        }
+
+        backButton.setDisable(!canGoBack);
+        forwardButton.setDisable(!canGoForward);
+    }
+
+    private Button createPlainBreadcrumbButton(String label, Node graphic, boolean isCurrent) {
+        Button button = graphic != null ? new Button(label, graphic) : new Button(label);
+        button.setGraphicTextGap(6);
+        button.setFocusTraversable(false);
+        if (isCurrent) {
+            button.setStyle(
+                    "-fx-background-color: transparent; -fx-text-fill: #0f172a; -fx-font-weight: 700; -fx-font-size: 13px; -fx-padding: 4 8 4 8;");
+        } else {
+            String baseStyle = "-fx-background-color: transparent; -fx-text-fill: #475569; -fx-font-weight: 500; -fx-font-size: 13px; -fx-padding: 4 8 4 8; -fx-background-radius: 6; -fx-cursor: hand;";
+            String hoverStyle = "-fx-background-color: #e2e8f0; -fx-text-fill: #0f172a; -fx-font-weight: 500; -fx-font-size: 13px; -fx-padding: 4 8 4 8; -fx-background-radius: 6; -fx-cursor: hand;";
+            button.setStyle(baseStyle);
+            button.setOnMouseEntered(e -> button.setStyle(hoverStyle));
+            button.setOnMouseExited(e -> button.setStyle(baseStyle));
+        }
+        return button;
+    }
+
     public void renderStarredHeader() {
         breadcrumbBox.getChildren().clear();
         Node icon = LucideIcon.STAR.createFilled(15, Color.web("#f59e0b"), Color.web("#d97706"), 1.7);

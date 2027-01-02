@@ -4,7 +4,13 @@ import java.time.Instant;
 
 public record CloudFile(ItemId id, AccountId accountId, String name,
                         MimeType mimeType, ItemId parentId, Instant modifiedTime,
-                        boolean trashed, boolean starred, ByteSize size, String md5Checksum) implements DriveItem {
+                        boolean trashed, boolean starred, ByteSize size, String md5Checksum,
+                        boolean sharedWithMe) implements DriveItem {
+    public CloudFile(ItemId id, AccountId accountId, String name,
+                     MimeType mimeType, ItemId parentId, Instant modifiedTime,
+                     boolean trashed, boolean starred, ByteSize size, String md5Checksum) {
+        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, size, md5Checksum, false);
+    }
     @Override
     public String defaultAction() {
         return "Otwórz";

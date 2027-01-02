@@ -40,18 +40,19 @@ public final class GoogleDriveMapper {
         Instant modifiedTime = toInstant(file.getModifiedTime());
         boolean trashed = Boolean.TRUE.equals(file.getTrashed());
         boolean starred = Boolean.TRUE.equals(file.getStarred());
+        boolean sharedWithMe = file.getSharedWithMeTime() != null || Boolean.FALSE.equals(file.getOwnedByMe());
 
         if (mimeType.isFolder()) {
-            return new DriveFolder(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred);
+            return new DriveFolder(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe);
         }
         if (mimeType.isGoogleWorkspace()) {
-            return new GoogleWorkspaceDoc(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred);
+            return new GoogleWorkspaceDoc(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe);
         }
 
         ByteSize size = file.getSize() != null && file.getSize() >= 0
                 ? ByteSize.ofBytes(file.getSize())
                 : ByteSize.unknown();
-        return new CloudFile(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, size, file.getMd5Checksum());
+        return new CloudFile(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, size, file.getMd5Checksum(), sharedWithMe);
     }
 
     public static AccountProfile toAccountProfile(AccountId accountId, About about, Instant syncedAt) {
