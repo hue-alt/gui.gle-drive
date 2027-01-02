@@ -9,6 +9,7 @@ import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
@@ -23,6 +24,7 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Window;
@@ -34,6 +36,9 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 public final class SharePermissionsDialog {
+    private static final String ACCESS_RESTRICTED = "Ograniczony";
+    private static final String ACCESS_ANYONE = "Każdy mający link";
+
     private final AccountId accountId;
     private final DriveItem item;
     private final DriveGateway driveGateway;
@@ -47,8 +52,13 @@ public final class SharePermissionsDialog {
     private final TextField emailField = new TextField();
     private final ComboBox<PermissionRole> addRoleCombo = new ComboBox<>();
     private final Button shareButton = new Button("Udostępnij");
+    private final StackPane publicAccessIconBox = new StackPane();
+    private final ComboBox<String> publicAccessCombo = new ComboBox<>();
+    private final ComboBox<PermissionRole> publicRoleCombo = new ComboBox<>();
+    private final Label publicAccessDescription = new Label();
 
     private boolean busy = false;
+    private boolean updatingPublicControls = false;
 
     private SharePermissionsDialog(
             AccountId accountId,
@@ -90,8 +100,8 @@ public final class SharePermissionsDialog {
 
         ButtonType closeType = new ButtonType("Zamknij", ButtonBar.ButtonData.CANCEL_CLOSE);
         dialog.getDialogPane().getButtonTypes().add(closeType);
-        dialog.getDialogPane().setPrefWidth(540);
-        dialog.getDialogPane().setPrefHeight(460);
+        dialog.getDialogPane().setPrefWidth(560);
+        dialog.getDialogPane().setPrefHeight(560);
 
         VBox content = buildContent();
         dialog.getDialogPane().setContent(content);
@@ -163,6 +173,36 @@ public final class SharePermissionsDialog {
             }
         });
 
+        Label generalTitle = new Label("Dostęp ogólny");
+        generalTitle.setStyle("-fx-font-size: 12.5px; -fx-font-weight: 700; -fx-text-fill: #0f172a;");
+
+        publicAccessIconBox.setMinSize(34, 34);
+        publicAccessIconBox.setPrefSize(34, 34);
+        publicAccessIconBox.setMaxSize(34, 34);
+
+        publicAccessCombo.setItems(FXCollections.observableArrayList(ACCESS_RESTRICTED, ACCESS_ANYONE));
+        publicAccessCombo.setValue(ACCESS_RESTRICTED);
+        publicAccessCombo.setPrefWidth(195);
+        publicAccessCombo.setOnAction(e -> handlePublicAccessModeChanged());
+
+        publicRoleCombo.setItems(FXCollections.observableArrayList(assignable));
+        publicRoleCombo.setValue(PermissionRole.READER);
+        publicRoleCombo.setPrefWidth(135);
+        publicRoleCombo.setOnAction(e -> handlePublicRoleChanged());
+
+        publicAccessDescription.setStyle("-fx-font-size: 11px; -fx-text-fill: #64748b;");
+        publicAccessDescription.setWrapText(true);
+
+        VBox publicTextCol = new VBox(3, publicAccessCombo, publicAccessDescription);
+        HBox.setHgrow(publicTextCol, Priority.ALWAYS);
+
+        HBox publicAccessCard = new HBox(10, publicAccessIconBox, publicTextCol, publicRoleCombo);
+        publicAccessCard.setAlignment(Pos.CENTER_LEFT);
+        publicAccessCard.setPadding(new Insets(10, 12, 10, 12));
+        publicAccessCard.setStyle(
+                "-fx-background-color: #f8fafc; -fx-border-color: #e2e8f0; -fx-border-radius: 8; -fx-background-radius: 8;");
+        refreshPublicAccessControls();
+
         HBox footerRow = new HBox(8, spinner, statusLabel, copyLinkButton);
         footerRow.setAlignment(Pos.CENTER_LEFT);
 
@@ -173,6 +213,9 @@ public final class SharePermissionsDialog {
                 new Separator(),
                 peopleTitle,
                 peopleScroll,
+                new Separator(),
+                generalTitle,
+                publicAccessCard,
                 footerRow);
         container.setPadding(new Insets(10, 4, 4, 4));
         return container;
@@ -187,6 +230,7 @@ public final class SharePermissionsDialog {
                     currentPermissions.clear();
                     currentPermissions.addAll(loaded);
                     renderPeopleList();
+                    refreshPublicAccessControls();
                     setBusy(false, "Wczytano uprawnienia (" + countDirectPermissions() + ").");
                 });
             } catch (RuntimeException e) {
@@ -370,6 +414,131 @@ public final class SharePermissionsDialog {
         }
     }
 
+    private DrivePermission findAnyonePermission() {
+        for (DrivePermission permission : currentPermissions) {
+            if (permission.isAnyone()) {
+                return permission;
+            }
+        }
+        return null;
+    }
+
+    private void refreshPublicAccessControls() {
+        updatingPublicControls = true;
+        try {
+            DrivePermission anyone = findAnyonePermission();
+            boolean isPublic = anyone != null;
+            publicAccessCombo.setValue(isPublic ? ACCESS_ANYONE : ACCESS_RESTRICTED);
+            publicRoleCombo.setVisible(isPublic);
+            publicRoleCombo.setManaged(isPublic);
+            if (isPublic) {
+                PermissionRole role = anyone.role();
+                if (!publicRoleCombo.getItems().contains(role)) {
+                    publicRoleCombo.getItems().add(role);
+                }
+                publicRoleCombo.setValue(role);
+                publicAccessIconBox.setStyle(
+                        "-fx-background-color: #dcfce7; -fx-background-radius: 999;");
+                Node icon = LucideIcon.GLOBE.create(17, Color.web("#15803d"), 1.8);
+                publicAccessIconBox.getChildren().setAll(icon);
+                publicAccessDescription.setText(switch (role) {
+                    case WRITER -> "Każdy użytkownik w internecie mający link może edytować";
+                    case COMMENTER -> "Każdy użytkownik w internecie mający link może komentować";
+                    default -> "Każdy użytkownik w internecie mający link może wyświetlać";
+                });
+            } else {
+                publicAccessIconBox.setStyle(
+                        "-fx-background-color: #e2e8f0; -fx-background-radius: 999;");
+                Node icon = LucideIcon.LOCK.create(16, Color.web("#475569"), 1.8);
+                publicAccessIconBox.getChildren().setAll(icon);
+                publicAccessDescription.setText("Tylko osoby z dostępem mogą otworzyć za pomocą tego linku");
+            }
+        } finally {
+            updatingPublicControls = false;
+        }
+    }
+
+    private void handlePublicAccessModeChanged() {
+        if (updatingPublicControls || busy) {
+            return;
+        }
+        String selected = publicAccessCombo.getValue();
+        DrivePermission existing = findAnyonePermission();
+
+        if (ACCESS_ANYONE.equals(selected)) {
+            if (existing != null) {
+                return;
+            }
+            PermissionRole role = publicRoleCombo.getValue() != null
+                    ? publicRoleCombo.getValue()
+                    : PermissionRole.READER;
+            setBusy(true, "Włączanie linku publicznego...");
+            executor.submit(() -> {
+                try {
+                    DrivePermission created = driveGateway.enablePublicLink(accountId, item.id(), role);
+                    Platform.runLater(() -> {
+                        upsertPermission(created);
+                        refreshPublicAccessControls();
+                        setBusy(false, "Włączono link publiczny (Każdy mający link — " + role.polishLabel() + ").");
+                    });
+                } catch (RuntimeException e) {
+                    Platform.runLater(() -> {
+                        refreshPublicAccessControls();
+                        setBusy(false, "Błąd włączania linku publicznego: " + e.getMessage(), true);
+                    });
+                }
+            });
+        } else {
+            if (existing == null) {
+                return;
+            }
+            setBusy(true, "Wyłączanie linku publicznego...");
+            executor.submit(() -> {
+                try {
+                    driveGateway.disablePublicLink(accountId, item.id());
+                    Platform.runLater(() -> {
+                        currentPermissions.removeIf(DrivePermission::isAnyone);
+                        refreshPublicAccessControls();
+                        setBusy(false, "Wyłączono link publiczny (dostęp ograniczony).");
+                    });
+                } catch (RuntimeException e) {
+                    Platform.runLater(() -> {
+                        refreshPublicAccessControls();
+                        setBusy(false, "Błąd wyłączania linku publicznego: " + e.getMessage(), true);
+                    });
+                }
+            });
+        }
+    }
+
+    private void handlePublicRoleChanged() {
+        if (updatingPublicControls || busy) {
+            return;
+        }
+        DrivePermission existing = findAnyonePermission();
+        PermissionRole newRole = publicRoleCombo.getValue();
+        if (existing == null || newRole == null || newRole == existing.role()) {
+            return;
+        }
+        setBusy(true, "Zmienianie uprawnień linku publicznego...");
+        executor.submit(() -> {
+            try {
+                DrivePermission updated = driveGateway.updatePermissionRole(
+                        accountId, item.id(), existing.id(), newRole);
+                Platform.runLater(() -> {
+                    upsertPermission(updated);
+                    refreshPublicAccessControls();
+                    setBusy(false, "Zmieniono dostęp publiczny na: " + newRole.polishLabel() + ".");
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    refreshPublicAccessControls();
+                    setBusy(false, "Błąd zmiany roli linku publicznego: " + e.getMessage(), true);
+                });
+            }
+        });
+    }
+
     private void setBusy(boolean busy, String message) {
         setBusy(busy, message, false);
     }
@@ -381,6 +550,8 @@ public final class SharePermissionsDialog {
         emailField.setDisable(busy);
         addRoleCombo.setDisable(busy);
         shareButton.setDisable(busy);
+        publicAccessCombo.setDisable(busy);
+        publicRoleCombo.setDisable(busy);
         setStatus(message, isError);
     }
 

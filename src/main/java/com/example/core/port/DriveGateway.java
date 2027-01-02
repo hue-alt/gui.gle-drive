@@ -89,6 +89,12 @@ public interface DriveGateway {
     default void removePermission(AccountId accountId, ItemId itemId, String permissionId) {
         throw new UnsupportedOperationException("removePermission is not supported by " + getClass().getSimpleName());
     }
+    default DrivePermission enablePublicLink(AccountId accountId, ItemId itemId, PermissionRole role) {
+        throw new UnsupportedOperationException("enablePublicLink is not supported by " + getClass().getSimpleName());
+    }
+    default void disablePublicLink(AccountId accountId, ItemId itemId) {
+        throw new UnsupportedOperationException("disablePublicLink is not supported by " + getClass().getSimpleName());
+    }
     String fetchStartPageToken(AccountId accountId);
     PageChanges fetchChanges(AccountId accountId, String pageToken);
     default void downloadFile(AccountId accountId, ItemId itemId, Path targetPath) {

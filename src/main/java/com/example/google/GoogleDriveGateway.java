@@ -549,6 +549,42 @@ public class GoogleDriveGateway implements DriveGateway {
     }
 
     @Override
+    public DrivePermission enablePublicLink(AccountId accountId, ItemId itemId, PermissionRole role) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Objects.requireNonNull(role, "role must not be null");
+        if (!role.isAssignable()) {
+            throw new IllegalArgumentException("Public link role is not assignable: " + role);
+        }
+        Drive drive = clientProvider.apply(accountId);
+        Permission payload = new Permission()
+                .setType("anyone")
+                .setRole(role.apiValue());
+        try {
+            Permission created = drive.permissions().create(itemId.value(), payload)
+                    .setSupportsAllDrives(true)
+                    .setFields(PERMISSION_FIELDS)
+                    .execute();
+            return GoogleDriveMapper.toDrivePermission(created);
+        } catch (IOException e) {
+            throw new DriveSyncException(
+                    "Failed to enable public link for item " + itemId.value() + " on Google Drive", e);
+        }
+    }
+
+    @Override
+    public void disablePublicLink(AccountId accountId, ItemId itemId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        List<DrivePermission> permissions = listPermissions(accountId, itemId);
+        for (DrivePermission permission : permissions) {
+            if (permission.isAnyone() && !permission.id().isBlank()) {
+                removePermission(accountId, itemId, permission.id());
+            }
+        }
+    }
+
+    @Override
     public String fetchStartPageToken(AccountId accountId) {
         Objects.requireNonNull(accountId, "accountId must not be null");
         Drive drive = clientProvider.apply(accountId);
