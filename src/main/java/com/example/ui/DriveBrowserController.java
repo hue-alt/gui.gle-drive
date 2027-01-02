@@ -1072,6 +1072,47 @@ public final class DriveBrowserController {
         DriveDialogs.showRenameDialog(item).ifPresent(newName -> renameItem(item, newName));
     }
 
+    public void promptEditDescription(DriveItem item) {
+        if (!canInteract() || isInTrash() || item == null || item.trashed()) {
+            return;
+        }
+        DriveItem current = allItemsById.getOrDefault(item.id(), item);
+        DriveDialogs.showDescriptionDialog(current)
+                .ifPresent(newDescription -> updateItemDescription(current, newDescription));
+    }
+
+    private void updateItemDescription(DriveItem current, String newDescription) {
+        String normalized = newDescription == null ? "" : newDescription.trim();
+        allItemsById.put(current.id(), DriveHierarchy.withDescription(current, normalized));
+        refreshCurrentView();
+        activeView.selectItemById(current.id());
+        statusBarView.setBusy(true, "Zapisywanie opisu dla \"" + current.name() + "\"...");
+
+        executor.submit(() -> {
+            try {
+                DriveItem updated = driveGateway.updateDescription(accountId, current.id(), normalized);
+                Platform.runLater(() -> {
+                    allItemsById.put(updated.id(), updated);
+                    refreshCurrentView();
+                    activeView.selectItemById(updated.id());
+                    String msg = normalized.isEmpty()
+                            ? "Usunięto opis: " + updated.name()
+                            : "Zapisano opis: " + updated.name();
+                    statusBarView.setBusy(!inFlightMoves.isEmpty() || isBusy, msg);
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    allItemsById.put(current.id(), current);
+                    refreshCurrentView();
+                    activeView.selectItemById(current.id());
+                    statusBarView.setBusy(
+                            !inFlightMoves.isEmpty() || isBusy,
+                            "Błąd podczas zapisywania opisu \"" + current.name() + "\": " + e.getMessage());
+                });
+            }
+        });
+    }
+
     public void promptMoveToTrash(DriveItem item) {
         if (!canInteract() || isInTrash() || item == null) {
             return;

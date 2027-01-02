@@ -14,6 +14,9 @@ public sealed interface DriveItem permits DriveFolder, CloudFile, GoogleWorkspac
     default boolean sharedWithMe() {
         return false;
     }
+    default String description() {
+        return null;
+    }
     String defaultAction();
     boolean isNavigable();
     boolean isSupportingDownloads();

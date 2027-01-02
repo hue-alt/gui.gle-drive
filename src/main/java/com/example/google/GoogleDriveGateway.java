@@ -32,7 +32,7 @@ import java.util.Objects;
 import java.util.function.Function;
 
 public class GoogleDriveGateway implements DriveGateway {
-    private static final String FILE_FIELDS = "id,name,mimeType,parents,modifiedTime,trashed,starred,size,md5Checksum,sharedWithMeTime,ownedByMe,folderColorRgb";
+    private static final String FILE_FIELDS = "id,name,mimeType,parents,modifiedTime,trashed,starred,size,md5Checksum,sharedWithMeTime,ownedByMe,folderColorRgb,description";
     private static final String LIST_FIELDS = "nextPageToken,files(" + FILE_FIELDS + ")";
     private static final String CHANGES_FIELDS = "nextPageToken,newStartPageToken,changes(fileId,removed,file(" + FILE_FIELDS + "))";
     private static final String ABOUT_FIELDS = "user(emailAddress,displayName,photoLink),storageQuota(limit,usage)";
@@ -393,6 +393,25 @@ public class GoogleDriveGateway implements DriveGateway {
         } catch (IOException e) {
             throw new DriveSyncException(
                     "Failed to update folder color for item " + folderId.value() + " on Google Drive", e);
+        }
+    }
+
+    @Override
+    public DriveItem updateDescription(AccountId accountId, ItemId itemId, String description) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        String normalized = description == null ? "" : description.trim();
+        File metadata = new File().setDescription(normalized);
+        try {
+            File updated = drive.files().update(itemId.value(), metadata)
+                    .setSupportsAllDrives(true)
+                    .setFields(FILE_FIELDS)
+                    .execute();
+            return GoogleDriveMapper.toDriveItem(accountId, updated);
+        } catch (IOException e) {
+            throw new DriveSyncException(
+                    "Failed to update description for item " + itemId.value() + " on Google Drive", e);
         }
     }
 

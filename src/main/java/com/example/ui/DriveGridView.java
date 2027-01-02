@@ -77,6 +77,7 @@ public final class DriveGridView implements DriveItemsView {
     private final Runnable onPasteHere;
     private final BooleanSupplier canPasteHere;
     private final Consumer<DriveItem> onRename;
+    private final Consumer<DriveItem> onEditDescription;
     private final Consumer<DriveItem> onMoveToTrash;
     private final Consumer<DriveItem> onRestoreFromTrash;
     private final Consumer<DriveItem> onDeletePermanently;
@@ -112,6 +113,7 @@ public final class DriveGridView implements DriveItemsView {
             Runnable onPasteHere,
             BooleanSupplier canPasteHere,
             Consumer<DriveItem> onRename,
+            Consumer<DriveItem> onEditDescription,
             Consumer<DriveItem> onMoveToTrash,
             Consumer<DriveItem> onRestoreFromTrash,
             Consumer<DriveItem> onDeletePermanently,
@@ -140,6 +142,7 @@ public final class DriveGridView implements DriveItemsView {
         this.onPasteHere = onPasteHere;
         this.canPasteHere = canPasteHere;
         this.onRename = onRename;
+        this.onEditDescription = onEditDescription;
         this.onMoveToTrash = onMoveToTrash;
         this.onRestoreFromTrash = onRestoreFromTrash;
         this.onDeletePermanently = onDeletePermanently;
@@ -637,10 +640,13 @@ public final class DriveGridView implements DriveItemsView {
             e.consume();
         });
 
+        String descriptionLine = (item.description() != null && !item.description().isBlank())
+                ? "\nOpis: " + item.description()
+                : "";
         Tooltip.install(
                 card,
                 new Tooltip(item.name() + "\n" + UiStyles.formatType(item) + sizeText + "\n"
-                        + UiStyles.formatDate(item.modifiedTime()) + hint));
+                        + UiStyles.formatDate(item.modifiedTime()) + descriptionLine + hint));
         return card;
     }
 
@@ -715,6 +721,12 @@ public final class DriveGridView implements DriveItemsView {
         MenuItem renameItem = new MenuItem("Zmień nazwę", LucideIcon.PENCIL.create(14, Color.web("#334155"), 1.6));
         renameItem.setOnAction(e -> onRename.accept(item));
 
+        boolean hasDescription = item.description() != null && !item.description().isBlank();
+        MenuItem descriptionItem = new MenuItem(
+                hasDescription ? "Edytuj opis..." : "Dodaj opis...",
+                LucideIcon.STICKY_NOTE.create(14, Color.web("#0f766e"), 1.6));
+        descriptionItem.setOnAction(e -> onEditDescription.accept(item));
+
         MenuItem trashItem = new MenuItem(
                 "Przenieś do kosza (Delete)",
                 LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
@@ -725,7 +737,8 @@ public final class DriveGridView implements DriveItemsView {
                 LucideIcon.TRASH_2.create(14, Color.web("#991b1b"), 1.6));
         deletePermanentlyItem.setOnAction(e -> onDeletePermanently.accept(item));
 
-        menu.getItems().addAll(cutItem, renameItem, new SeparatorMenuItem(), trashItem, deletePermanentlyItem);
+        menu.getItems().addAll(
+                cutItem, renameItem, descriptionItem, new SeparatorMenuItem(), trashItem, deletePermanentlyItem);
         return menu;
     }
 
