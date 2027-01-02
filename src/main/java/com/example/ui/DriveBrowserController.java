@@ -142,8 +142,20 @@ public final class DriveBrowserController {
         return session.getActiveSection() == DriveSection.TRASH;
     }
 
+    public boolean isInStarred() {
+        return session.getActiveSection() == DriveSection.STARRED;
+    }
+
+    public boolean isInMyDrive() {
+        return session.getActiveSection() == DriveSection.MYSECTION;
+    }
+
     public boolean canAcceptExternalDrop() {
-        return canInteract() && !isInTrash();
+        return canInteract() && isInMyDrive();
+    }
+
+    public int getStarredItemCount() {
+        return DriveHierarchy.countStarred(allItemsById.values());
     }
 
     public int getTrashItemCount() {
@@ -158,18 +170,16 @@ public final class DriveBrowserController {
         if (!isLoggedIn || section == null) {
             return;
         }
-        DriveSection target = (section == DriveSection.TRASH) ? DriveSection.TRASH : DriveSection.MYSECTION;
-        if (session.getActiveSection() == target) {
+        if (session.getActiveSection() == section) {
             return;
         }
-        session.switchSection(target);
-        boolean inTrash = (target == DriveSection.TRASH);
-        if (inTrash && !clipboard.isEmpty()) {
+        session.switchSection(section);
+        if (section == DriveSection.TRASH && !clipboard.isEmpty()) {
             clearClipboard();
         }
         filterToolbarView.resetFilters();
-        filterToolbarView.setTrashMode(inTrash);
-        topBarView.setActiveSection(target);
+        filterToolbarView.setSection(section);
+        topBarView.setActiveSection(section);
         refreshCurrentView();
         updateActionButtonsState();
     }
@@ -193,6 +203,10 @@ public final class DriveBrowserController {
             pathBarView.renderTrashHeader();
             return;
         }
+        if (isInStarred()) {
+            pathBarView.renderStarredHeader();
+            return;
+        }
         ItemId currentId = session.getCurrentFolderId();
         pathBarView.renderBreadcrumbs(
                 currentId,
@@ -206,6 +220,16 @@ public final class DriveBrowserController {
             return;
         }
         filterToolbarView.hideSuggestions();
+        if (isInStarred()) {
+            session.switchSection(DriveSection.MYSECTION);
+            filterToolbarView.resetFilters();
+            filterToolbarView.setSection(DriveSection.MYSECTION);
+            topBarView.setActiveSection(DriveSection.MYSECTION);
+            session.enterFolder(folderId);
+            refreshCurrentView();
+            updateActionButtonsState();
+            return;
+        }
         if (folderId.equals(session.getCurrentFolderId())) {
             if (filterToolbarView.getSearchScope() == SearchScope.GLOBAL) {
                 filterToolbarView.resetFilters();
@@ -255,7 +279,7 @@ public final class DriveBrowserController {
     }
 
     public boolean navigateBack() {
-        if (isInTrash()) {
+        if (!isInMyDrive()) {
             return false;
         }
         filterToolbarView.hideSuggestions();
@@ -267,7 +291,7 @@ public final class DriveBrowserController {
     }
 
     public void navigateForward() {
-        if (isInTrash()) {
+        if (!isInMyDrive()) {
             return;
         }
         filterToolbarView.hideSuggestions();
@@ -289,7 +313,7 @@ public final class DriveBrowserController {
             refreshCurrentView();
             return true;
         }
-        if (isInTrash()) {
+        if (!isInMyDrive()) {
             switchSection(DriveSection.MYSECTION);
             return true;
         }
@@ -322,6 +346,13 @@ public final class DriveBrowserController {
                     filterToolbarView.getTypeFilter(),
                     MAX_LIVE_SUGGESTIONS);
         }
+        if (isInStarred()) {
+            return DriveFilterCriteria.suggestStarredItems(
+                    allItemsById.values(),
+                    filterToolbarView.getSearchText(),
+                    filterToolbarView.getTypeFilter(),
+                    MAX_LIVE_SUGGESTIONS);
+        }
         return DriveFilterCriteria.suggestItems(
                 allItemsById.values(),
                 session.getCurrentFolderId(),
@@ -350,6 +381,15 @@ public final class DriveBrowserController {
             activeView.selectItemById(item.id());
             return;
         }
+        if (isInStarred()) {
+            if (item.isNavigable()) {
+                enterFolder(item.id());
+            } else {
+                refreshCurrentView();
+                activeView.selectItemById(item.id());
+            }
+            return;
+        }
         if (item.isNavigable()) {
             session.enterFolder(item.id());
             refreshCurrentView();
@@ -372,9 +412,12 @@ public final class DriveBrowserController {
     public void updateActionButtonsState() {
         DriveItem selected = isLoggedIn ? getSelectedItem() : null;
         boolean hasSelection = selected != null;
-        boolean inTrash = isInTrash();
-        boolean canDuplicate = !inTrash && hasSelection && !selected.isNavigable() && !selected.trashed();
-        pathBarView.updateActionButtonsState(isLoggedIn, inTrash, hasSelection, canDuplicate, hasTrashItems(), isBusy);
+        DriveSection section = session.getActiveSection();
+        boolean selectedStarred = hasSelection && selected.starred();
+        boolean canDuplicate = section != DriveSection.TRASH && hasSelection && !selected.isNavigable()
+                && !selected.trashed();
+        pathBarView.updateActionButtonsState(
+                isLoggedIn, section, hasSelection, selectedStarred, canDuplicate, hasTrashItems(), isBusy);
     }
 
     public boolean canMoveById(ItemId itemId, ItemId targetFolderId) {
@@ -430,7 +473,7 @@ public final class DriveBrowserController {
 
     public boolean canPasteIntoCurrentFolder() {
         DriveClipboard.Entry entry = clipboard.getEntry();
-        if (entry == null || !canInteract() || isInTrash()) {
+        if (entry == null || !canInteract() || !isInMyDrive()) {
             return false;
         }
         if (entry.mode() == DriveClipboard.Mode.CUT) {
@@ -500,7 +543,7 @@ public final class DriveBrowserController {
     }
 
     public void promptUploadFiles() {
-        if (!canInteract() || isInTrash()) {
+        if (!canInteract() || !isInMyDrive()) {
             return;
         }
         Window owner = contentHost != null && contentHost.getScene() != null
@@ -518,7 +561,7 @@ public final class DriveBrowserController {
     }
 
     public void promptUploadFolder() {
-        if (!canInteract() || isInTrash()) {
+        if (!canInteract() || !isInMyDrive()) {
             return;
         }
         Window owner = contentHost != null && contentHost.getScene() != null
@@ -534,10 +577,60 @@ public final class DriveBrowserController {
     }
 
     public void promptCreateFolder() {
-        if (!canInteract() || isInTrash()) {
+        if (!canInteract() || !isInMyDrive()) {
             return;
         }
         DriveDialogs.showCreateFolderDialog().ifPresent(this::createFolder);
+    }
+
+    public void toggleStarred(DriveItem item) {
+        if (!canInteract() || isInTrash() || item == null || item.trashed()) {
+            return;
+        }
+        DriveItem current = allItemsById.getOrDefault(item.id(), item);
+        boolean newStarred = !current.starred();
+
+        // Optimistic UI update with rollback on error.
+        allItemsById.put(current.id(), DriveHierarchy.withStarred(current, newStarred));
+        updateSectionBadges();
+        refreshCurrentView();
+        if (!isInStarred() || newStarred) {
+            activeView.selectItemById(current.id());
+        }
+        updateActionButtonsState();
+        statusBarView.setBusy(true, newStarred
+                ? "Dodawanie gwiazdki do \"" + current.name() + "\"..."
+                : "Usuwanie gwiazdki z \"" + current.name() + "\"...");
+
+        executor.submit(() -> {
+            try {
+                DriveItem updated = driveGateway.setStarred(accountId, current.id(), newStarred);
+                Platform.runLater(() -> {
+                    allItemsById.put(updated.id(), updated);
+                    updateSectionBadges();
+                    refreshCurrentView();
+                    if (!isInStarred() || updated.starred()) {
+                        activeView.selectItemById(updated.id());
+                    }
+                    updateActionButtonsState();
+                    String msg = updated.starred()
+                            ? "Dodano gwiazdkę: " + updated.name()
+                            : "Usunięto gwiazdkę: " + updated.name();
+                    statusBarView.setBusy(!inFlightMoves.isEmpty() || isBusy, msg);
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    allItemsById.put(current.id(), current);
+                    updateSectionBadges();
+                    refreshCurrentView();
+                    activeView.selectItemById(current.id());
+                    updateActionButtonsState();
+                    statusBarView.setBusy(
+                            !inFlightMoves.isEmpty() || isBusy,
+                            "Błąd podczas aktualizacji gwiazdki \"" + current.name() + "\": " + e.getMessage());
+                });
+            }
+        });
     }
 
     public void promptRename(DriveItem item) {
@@ -625,9 +718,9 @@ public final class DriveBrowserController {
                     }
                     isLoggedIn = true;
                     filterToolbarView.setControlsDisabled(false);
-                    filterToolbarView.setTrashMode(isInTrash());
+                    filterToolbarView.setSection(session.getActiveSection());
                     topBarView.setActiveSection(session.getActiveSection());
-                    updateTrashCountBadge();
+                    updateSectionBadges();
                     refreshCurrentView();
                     String userText = profile.displayName().isBlank() ? profile.email()
                             : profile.displayName() + " (" + profile.email() + ")";
@@ -659,11 +752,12 @@ public final class DriveBrowserController {
                     inFlightMoves.clear();
                     clearClipboard();
                     filterToolbarView.resetFilters();
-                    filterToolbarView.setTrashMode(false);
+                    filterToolbarView.setSection(DriveSection.MYSECTION);
                     filterToolbarView.setControlsDisabled(true);
                     session = new DriveSession(accountId);
                     isLoggedIn = false;
                     topBarView.setActiveSection(DriveSection.MYSECTION);
+                    topBarView.setStarredCount(0);
                     topBarView.setTrashCount(0);
                     renderBreadcrumbs();
                     activeView.render(
@@ -1060,7 +1154,7 @@ public final class DriveBrowserController {
                     if (affectedIds.contains(session.getCurrentFolderId())) {
                         session = new DriveSession(accountId);
                     }
-                    updateTrashCountBadge();
+                    updateSectionBadges();
                     refreshCurrentView();
                     setBusy(false, "Przeniesiono do kosza: " + item.name());
                 });
@@ -1092,7 +1186,7 @@ public final class DriveBrowserController {
                             }
                         }
                     }
-                    updateTrashCountBadge();
+                    updateSectionBadges();
                     refreshCurrentView();
                     setBusy(false, "Przywrócono z kosza: " + restored.name());
                 });
@@ -1123,7 +1217,7 @@ public final class DriveBrowserController {
                     if (!isInTrash() && removedIds.contains(session.getCurrentFolderId())) {
                         session = new DriveSession(accountId);
                     }
-                    updateTrashCountBadge();
+                    updateSectionBadges();
                     refreshCurrentView();
                     setBusy(false, "Trwale usunięto: " + item.name());
                 });
@@ -1150,7 +1244,7 @@ public final class DriveBrowserController {
                         allItemsById.remove(id);
                         folderIds.remove(id);
                     }
-                    updateTrashCountBadge();
+                    updateSectionBadges();
                     refreshCurrentView();
                     setBusy(false, "Opróżniono kosz.");
                 });
@@ -1160,60 +1254,78 @@ public final class DriveBrowserController {
         });
     }
 
-    private void updateTrashCountBadge() {
+    private void updateSectionBadges() {
         if (topBarView != null) {
+            topBarView.setStarredCount(getStarredItemCount());
             topBarView.setTrashCount(getTrashItemCount());
         }
     }
 
     private void refreshCurrentView() {
-        boolean inTrash = isInTrash();
-        List<DriveItem> visible = inTrash
-                ? DriveFilterCriteria.filterAndSortTrash(
-                        allItemsById,
-                        filterToolbarView.getSearchText(),
-                        filterToolbarView.getTypeFilter(),
-                        filterToolbarView.getSortField(),
-                        filterToolbarView.getSortDirection())
-                : DriveFilterCriteria.filterAndSort(
-                        allItemsById.values(),
-                        session.getCurrentFolderId(),
-                        folderIds,
-                        filterToolbarView.getSearchText(),
-                        filterToolbarView.getSearchScope(),
-                        filterToolbarView.getTypeFilter(),
-                        filterToolbarView.getSortField(),
-                        filterToolbarView.getSortDirection());
+        DriveSection section = session.getActiveSection();
+        boolean inTrash = section == DriveSection.TRASH;
+        boolean inStarred = section == DriveSection.STARRED;
+        List<DriveItem> visible = switch (section) {
+            case TRASH -> DriveFilterCriteria.filterAndSortTrash(
+                    allItemsById,
+                    filterToolbarView.getSearchText(),
+                    filterToolbarView.getTypeFilter(),
+                    filterToolbarView.getSortField(),
+                    filterToolbarView.getSortDirection());
+            case STARRED -> DriveFilterCriteria.filterAndSortStarred(
+                    allItemsById.values(),
+                    filterToolbarView.getSearchText(),
+                    filterToolbarView.getTypeFilter(),
+                    filterToolbarView.getSortField(),
+                    filterToolbarView.getSortDirection());
+            case MYSECTION -> DriveFilterCriteria.filterAndSort(
+                    allItemsById.values(),
+                    session.getCurrentFolderId(),
+                    folderIds,
+                    filterToolbarView.getSearchText(),
+                    filterToolbarView.getSearchScope(),
+                    filterToolbarView.getTypeFilter(),
+                    filterToolbarView.getSortField(),
+                    filterToolbarView.getSortDirection());
+        };
 
-        boolean globalMode = !inTrash && filterToolbarView.getSearchScope() == SearchScope.GLOBAL;
-        Function<DriveItem, String> locationProvider = (globalMode || inTrash)
+        boolean globalMode = section == DriveSection.MYSECTION
+                && filterToolbarView.getSearchScope() == SearchScope.GLOBAL;
+        Function<DriveItem, String> locationProvider = (globalMode || inTrash || inStarred)
                 ? this::formatItemParentPath
                 : item -> null;
         String emptyMessage;
         if (!isLoggedIn) {
             emptyMessage = "Zaloguj się przez Google, aby wyświetlić pliki z Dysku.";
         } else if (filterToolbarView.isAnyFilterActive()) {
-            emptyMessage = inTrash
-                    ? "Brak elementów w koszu spełniających kryteria wyszukiwania lub filtrowania."
-                    : "Brak elementów spełniających kryteria wyszukiwania lub filtrowania.";
+            emptyMessage = switch (section) {
+                case TRASH -> "Brak elementów w koszu spełniających kryteria wyszukiwania lub filtrowania.";
+                case STARRED -> "Brak oznaczonych gwiazdką elementów spełniających kryteria wyszukiwania lub filtrowania.";
+                case MYSECTION -> "Brak elementów spełniających kryteria wyszukiwania lub filtrowania.";
+            };
         } else {
-            emptyMessage = inTrash ? "Kosz jest pusty." : "Ten folder jest pusty.";
+            emptyMessage = switch (section) {
+                case TRASH -> "Kosz jest pusty.";
+                case STARRED -> "Brak elementów oznaczonych gwiazdką.";
+                case MYSECTION -> "Ten folder jest pusty.";
+            };
         }
 
         renderBreadcrumbs();
         activeView.render(visible, isLoggedIn, emptyMessage, locationProvider);
 
         if (isLoggedIn && !isBusy && inFlightMoves.isEmpty()) {
-            String status;
-            if (inTrash) {
-                status = filterToolbarView.isAnyFilterActive()
+            String status = switch (section) {
+                case TRASH -> filterToolbarView.isAnyFilterActive()
                         ? "Znaleziono w koszu: " + visible.size()
                         : "Elementów w koszu: " + visible.size();
-            } else {
-                status = filterToolbarView.isAnyFilterActive()
+                case STARRED -> filterToolbarView.isAnyFilterActive()
+                        ? "Znaleziono w oznaczonych gwiazdką: " + visible.size()
+                        : "Oznaczonych gwiazdką: " + visible.size();
+                case MYSECTION -> filterToolbarView.isAnyFilterActive()
                         ? "Znaleziono elementów: " + visible.size() + (globalMode ? " (cały dysk)" : " (ten folder)")
                         : "Elementów w tym folderze: " + visible.size();
-            }
+            };
             statusBarView.setStatus(status);
         }
     }

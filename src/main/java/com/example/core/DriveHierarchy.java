@@ -23,6 +23,7 @@ import java.util.Set;
 
 public final class DriveHierarchy {
     public static final String ROOT_LABEL = "Mój dysk";
+    public static final String STARRED_LABEL = "Oznaczone gwiazdką";
     public static final String TRASH_LABEL = "Kosz";
 
     private DriveHierarchy() {
@@ -177,6 +178,33 @@ public final class DriveHierarchy {
                     d.id(), d.accountId(), d.name(), d.mimeType(), d.parentId(),
                     d.modifiedTime(), trashed, d.starred());
         };
+    }
+
+    public static DriveItem withStarred(DriveItem item, boolean starred) {
+        return switch (item) {
+            case DriveFolder f -> new DriveFolder(
+                    f.id(), f.accountId(), f.name(), f.mimeType(), f.parentId(),
+                    f.modifiedTime(), f.trashed(), starred);
+            case CloudFile c -> new CloudFile(
+                    c.id(), c.accountId(), c.name(), c.mimeType(), c.parentId(),
+                    c.modifiedTime(), c.trashed(), starred, c.size(), c.md5Checksum());
+            case GoogleWorkspaceDoc d -> new GoogleWorkspaceDoc(
+                    d.id(), d.accountId(), d.name(), d.mimeType(), d.parentId(),
+                    d.modifiedTime(), d.trashed(), starred);
+        };
+    }
+
+    public static int countStarred(Collection<DriveItem> allItems) {
+        if (allItems == null || allItems.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (DriveItem item : allItems) {
+            if (item != null && !item.trashed() && item.starred()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public static Set<ItemId> collectDescendantIds(ItemId folderId, Collection<DriveItem> allItems) {

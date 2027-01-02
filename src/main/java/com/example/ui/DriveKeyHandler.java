@@ -41,6 +41,13 @@ public final class DriveKeyHandler {
         }
         DriveItem selected = controller.getSelectedItem();
         return switch (event.getCode()) {
+            case S -> {
+                if (selected == null) {
+                    yield false;
+                }
+                controller.toggleStarred(selected);
+                yield true;
+            }
             case M -> {
                 if (selected == null) {
                     yield false;

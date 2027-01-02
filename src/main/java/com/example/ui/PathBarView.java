@@ -1,6 +1,7 @@
 package com.example.ui;
 
 import com.example.core.DriveHierarchy;
+import com.example.core.DriveSection;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
 import javafx.geometry.Insets;
@@ -33,6 +34,7 @@ public final class PathBarView {
     private final HBox breadcrumbBox;
     private final MenuButton uploadMenuButton;
     private final Button newFolderButton;
+    private final Button starButton;
     private final Button duplicateButton;
     private final Button moveButton;
     private final Button renameButton;
@@ -54,6 +56,7 @@ public final class PathBarView {
             Runnable onUploadFiles,
             Runnable onUploadFolder,
             Runnable onNewFolder,
+            Runnable onToggleStarred,
             Runnable onDuplicate,
             Runnable onMove,
             Runnable onRename,
@@ -123,6 +126,14 @@ public final class PathBarView {
                 "-fx-background-color: #eff6ff; -fx-border-color: #93c5fd; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
         newFolderButton.setOnAction(e -> onNewFolder.run());
 
+        starButton = new Button("", LucideIcon.STAR.create(15, Color.web("#334155"), 1.7));
+        starButton.setTooltip(new Tooltip("Dodaj lub usuń gwiazdkę (Ctrl+S)"));
+        UiStyles.styleModernButton(
+                starButton,
+                "-fx-background-color: #ffffff; -fx-border-color: #cbd5e1; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;",
+                "-fx-background-color: #fffbeb; -fx-border-color: #fcd34d; -fx-border-width: 1; -fx-padding: 6 8 6 8; -fx-background-radius: 7; -fx-border-radius: 7; -fx-cursor: hand;");
+        starButton.setOnAction(e -> onToggleStarred.run());
+
         moveButton = new Button("", LucideIcon.FOLDER_INPUT.create(15, Color.web("#334155"), 1.7));
         moveButton.setTooltip(new Tooltip("Przenieś zaznaczony element do innego folderu (Ctrl+M)"));
         UiStyles.styleModernButton(
@@ -188,7 +199,7 @@ public final class PathBarView {
 
         HBox actionsBar = new HBox(
                 6,
-                uploadMenuButton, newFolderButton, duplicateButton, moveButton, renameButton, trashButton,
+                uploadMenuButton, newFolderButton, starButton, duplicateButton, moveButton, renameButton, trashButton,
                 restoreButton, deletePermanentlyButton, emptyTrashButton);
         actionsBar.setAlignment(Pos.CENTER_RIGHT);
         actionsBar.setMinWidth(Region.USE_PREF_SIZE);
@@ -234,6 +245,19 @@ public final class PathBarView {
         forwardButton.setDisable(!canGoForward);
     }
 
+    public void renderStarredHeader() {
+        breadcrumbBox.getChildren().clear();
+        Node icon = LucideIcon.STAR.createFilled(15, Color.web("#f59e0b"), Color.web("#d97706"), 1.7);
+        Label title = new Label(DriveHierarchy.STARRED_LABEL);
+        title.setStyle("-fx-text-fill: #0f172a; -fx-font-weight: 700; -fx-font-size: 13px; -fx-padding: 4 4 4 2;");
+        HBox header = new HBox(6, icon, title);
+        header.setAlignment(Pos.CENTER_LEFT);
+        breadcrumbBox.getChildren().add(header);
+
+        backButton.setDisable(true);
+        forwardButton.setDisable(true);
+    }
+
     public void renderTrashHeader() {
         breadcrumbBox.getChildren().clear();
         Node icon = LucideIcon.TRASH_2.create(15, Color.web("#dc2626"), 1.7);
@@ -249,13 +273,18 @@ public final class PathBarView {
 
     public void updateActionButtonsState(
             boolean isLoggedIn,
-            boolean inTrash,
+            DriveSection section,
             boolean hasSelection,
+            boolean selectedStarred,
             boolean canDuplicate,
             boolean hasTrashItems,
             boolean isBusy) {
-        setNodeVisible(uploadMenuButton, !inTrash);
-        setNodeVisible(newFolderButton, !inTrash);
+        boolean inMyDrive = section == DriveSection.MYSECTION;
+        boolean inTrash = section == DriveSection.TRASH;
+
+        setNodeVisible(uploadMenuButton, inMyDrive);
+        setNodeVisible(newFolderButton, inMyDrive);
+        setNodeVisible(starButton, !inTrash);
         setNodeVisible(duplicateButton, !inTrash);
         setNodeVisible(moveButton, !inTrash);
         setNodeVisible(renameButton, !inTrash);
@@ -265,8 +294,16 @@ public final class PathBarView {
         setNodeVisible(deletePermanentlyButton, inTrash);
         setNodeVisible(emptyTrashButton, inTrash);
 
-        uploadMenuButton.setDisable(!isLoggedIn || inTrash || isBusy);
-        newFolderButton.setDisable(!isLoggedIn || inTrash || isBusy);
+        uploadMenuButton.setDisable(!isLoggedIn || !inMyDrive || isBusy);
+        newFolderButton.setDisable(!isLoggedIn || !inMyDrive || isBusy);
+        starButton.setDisable(!hasSelection || inTrash || isBusy);
+        starButton.setGraphic(hasSelection && selectedStarred
+                ? LucideIcon.STAR.createFilled(15, Color.web("#f59e0b"), Color.web("#d97706"), 1.7)
+                : LucideIcon.STAR.create(15, Color.web("#334155"), 1.7));
+        starButton.setTooltip(new Tooltip(hasSelection && selectedStarred
+                ? "Usuń gwiazdkę z zaznaczonego elementu (Ctrl+S)"
+                : "Dodaj gwiazdkę do zaznaczonego elementu (Ctrl+S)"));
+
         duplicateButton.setDisable(!canDuplicate || inTrash || isBusy);
         moveButton.setDisable(!hasSelection || inTrash || isBusy);
         renameButton.setDisable(!hasSelection || inTrash || isBusy);

@@ -2,6 +2,7 @@ package com.example.ui;
 
 import com.example.core.DriveFilterCriteria.SearchScope;
 import com.example.core.DriveFilterCriteria.TypeFilter;
+import com.example.core.DriveSection;
 import com.example.core.SortDirection;
 import com.example.core.SortOptions;
 import com.example.model.DriveItem;
@@ -63,7 +64,7 @@ public final class FilterToolbarView {
     private SearchScope searchScope = SearchScope.CURRENT_FOLDER;
     private SortDirection sortDirection = SortDirection.ASC;
     private ViewMode viewMode = ViewMode.GRID;
-    private boolean trashMode = false;
+    private DriveSection activeSection = DriveSection.MYSECTION;
     private boolean suppressSuggestions = false;
 
     private final Runnable onCriteriaChanged;
@@ -322,14 +323,20 @@ public final class FilterToolbarView {
     public boolean isAnyFilterActive() {
         return !getSearchText().isBlank()
                 || getTypeFilter() != TypeFilter.ALL
-                || (!trashMode && searchScope == SearchScope.GLOBAL);
+                || (activeSection == DriveSection.MYSECTION && searchScope == SearchScope.GLOBAL);
     }
 
-    public void setTrashMode(boolean trashMode) {
-        this.trashMode = trashMode;
-        scopeToggle.setVisible(!trashMode);
-        scopeToggle.setManaged(!trashMode);
-        searchField.setPromptText(trashMode ? "Szukaj w koszu... (Ctrl+F)" : "Szukaj po nazwie... (Ctrl+F)");
+    public void setSection(DriveSection section) {
+        this.activeSection = section != null ? section : DriveSection.MYSECTION;
+        boolean showScope = this.activeSection == DriveSection.MYSECTION;
+        scopeToggle.setVisible(showScope);
+        scopeToggle.setManaged(showScope);
+        String prompt = switch (this.activeSection) {
+            case MYSECTION -> "Szukaj po nazwie... (Ctrl+F)";
+            case STARRED -> "Szukaj w oznaczonych gwiazdką... (Ctrl+F)";
+            case TRASH -> "Szukaj w koszu... (Ctrl+F)";
+        };
+        searchField.setPromptText(prompt);
         hideSuggestions();
     }
 

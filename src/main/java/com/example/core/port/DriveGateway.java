@@ -46,6 +46,9 @@ public interface DriveGateway {
     default void emptyTrash(AccountId accountId) {
         throw new UnsupportedOperationException("emptyTrash is not supported by " + getClass().getSimpleName());
     }
+    default DriveItem setStarred(AccountId accountId, ItemId itemId, boolean starred) {
+        throw new UnsupportedOperationException("setStarred is not supported by " + getClass().getSimpleName());
+    }
     String fetchStartPageToken(AccountId accountId);
     PageChanges fetchChanges(AccountId accountId, String pageToken);
     default void downloadFile(AccountId accountId, ItemId itemId, Path targetPath) {

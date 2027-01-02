@@ -174,4 +174,30 @@ class DriveFilterCriteriaTest {
                 allById, "raport", TypeFilter.ALL, 5);
         assertEquals(List.of(topLevelTrashedFile), suggestions);
     }
+
+    @Test
+    void filtersAndSuggestsOnlyNonTrashedStarredItems() {
+        DriveFolder starredFolder = new DriveFolder(
+                new ItemId("sf1"), ACCOUNT, "Projekt Alpha", new MimeType(GoogleDriveMapper.FOLDER_MIME_TYPE),
+                ItemId.root(), Instant.ofEpochSecond(100), false, true);
+        CloudFile starredPdf = new CloudFile(
+                new ItemId("sc1"), ACCOUNT, "Raport_wazny.pdf", new MimeType("application/pdf"),
+                starredFolder.id(), Instant.ofEpochSecond(200), false, true, ByteSize.ofBytes(300), null);
+        CloudFile trashedStarredPdf = new CloudFile(
+                new ItemId("sc2"), ACCOUNT, "Raport_w_koszu.pdf", new MimeType("application/pdf"),
+                ItemId.root(), Instant.ofEpochSecond(300), true, true, ByteSize.ofBytes(400), null);
+        CloudFile unstarredPdf = file("u1", "Raport_zwykly.pdf", "application/pdf", ItemId.root(), 100, Instant.ofEpochSecond(400));
+
+        List<DriveItem> all = List.of(starredFolder, starredPdf, trashedStarredPdf, unstarredPdf);
+
+        assertEquals(
+                List.of(starredFolder, starredPdf),
+                DriveFilterCriteria.filterAndSortStarred(all, "", TypeFilter.ALL, SortOptions.NAME, SortDirection.ASC));
+        assertEquals(
+                List.of(starredPdf),
+                DriveFilterCriteria.filterAndSortStarred(all, "raport", TypeFilter.PDF, SortOptions.NAME, SortDirection.ASC));
+        assertEquals(
+                List.of(starredPdf),
+                DriveFilterCriteria.suggestStarredItems(all, "raport", TypeFilter.ALL, 5));
+    }
 }
