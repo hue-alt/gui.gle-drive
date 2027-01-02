@@ -200,4 +200,53 @@ class DriveFilterCriteriaTest {
                 List.of(starredPdf),
                 DriveFilterCriteria.suggestStarredItems(all, "raport", TypeFilter.ALL, 5));
     }
+
+    @Test
+    void filtersSharedWithMeSeparatelyFromMyDriveAndSupportsBrowsingSharedFolders() {
+        DriveFolder sharedFolder = new DriveFolder(
+                new ItemId("shf1"), ACCOUNT, "Projekt Wspólny", new MimeType(GoogleDriveMapper.FOLDER_MIME_TYPE),
+                ItemId.root(), Instant.ofEpochSecond(100), false, false, true);
+        CloudFile nestedShared = new CloudFile(
+                new ItemId("shc1"), ACCOUNT, "Specyfikacja.pdf", new MimeType("application/pdf"),
+                sharedFolder.id(), Instant.ofEpochSecond(200), false, false, ByteSize.ofBytes(200), null, true);
+        CloudFile topShared = new CloudFile(
+                new ItemId("shc2"), ACCOUNT, "Notatki.pdf", new MimeType("application/pdf"),
+                ItemId.root(), Instant.ofEpochSecond(300), false, false, ByteSize.ofBytes(300), null, true);
+        CloudFile ownFile = file("own1", "Prywatne.pdf", "application/pdf", ItemId.root(), 100, Instant.ofEpochSecond(400));
+
+        Map<ItemId, DriveItem> allById = Map.of(
+                sharedFolder.id(), sharedFolder,
+                nestedShared.id(), nestedShared,
+                topShared.id(), topShared,
+                ownFile.id(), ownFile);
+        Set<ItemId> folderIds = Set.of(sharedFolder.id());
+
+        // My Drive excludes shared-with-me items
+        assertEquals(
+                List.of(ownFile),
+                DriveFilterCriteria.filterAndSort(
+                        allById.values(), ItemId.root(), folderIds, "", SearchScope.GLOBAL,
+                        TypeFilter.ALL, SortOptions.NAME, SortDirection.ASC));
+
+        // Shared root shows top-level shared items
+        assertEquals(
+                List.of(sharedFolder, topShared),
+                DriveFilterCriteria.filterAndSortShared(
+                        allById, ItemId.root(), folderIds, "", TypeFilter.ALL, SortOptions.NAME, SortDirection.ASC));
+
+        // Inside a shared folder shows its children
+        assertEquals(
+                List.of(nestedShared),
+                DriveFilterCriteria.filterAndSortShared(
+                        allById, sharedFolder.id(), folderIds, "", TypeFilter.ALL, SortOptions.NAME, SortDirection.ASC));
+
+        // Searching at shared root finds nested shared files too
+        assertEquals(
+                List.of(nestedShared),
+                DriveFilterCriteria.filterAndSortShared(
+                        allById, ItemId.root(), folderIds, "specyfikacja", TypeFilter.ALL, SortOptions.NAME, SortDirection.ASC));
+        assertEquals(
+                List.of(nestedShared),
+                DriveFilterCriteria.suggestSharedItems(allById, "specyfikacja", TypeFilter.ALL, 5));
+    }
 }

@@ -304,8 +304,7 @@ public final class DriveBrowserController {
                     Platform.runLater(new Runnable() {
                         @Override
                         public void run() {
-                            statusBarView
-                                    .setStatus("Nie udało się otworzyć \"" + item.name() + "\": " + e.getMessage());
+                            statusBarView.setStatus("Nie udało się otworzyć \"" + item.name() + "\": " + e.getMessage());
                         }
                     });
                 }
