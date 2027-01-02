@@ -50,6 +50,7 @@ public final class FilterToolbarView {
     private final Button clearSearchButton;
     private final Button folderScopeButton;
     private final Button globalScopeButton;
+    private final HBox scopeToggle;
     private final ComboBox<TypeFilter> typeFilterCombo;
     private final ComboBox<SortOptions> sortFieldCombo;
     private final Button sortDirectionButton;
@@ -62,6 +63,7 @@ public final class FilterToolbarView {
     private SearchScope searchScope = SearchScope.CURRENT_FOLDER;
     private SortDirection sortDirection = SortDirection.ASC;
     private ViewMode viewMode = ViewMode.GRID;
+    private boolean trashMode = false;
     private boolean suppressSuggestions = false;
 
     private final Runnable onCriteriaChanged;
@@ -221,7 +223,7 @@ public final class FilterToolbarView {
         globalScopeButton.setTooltip(new Tooltip("Szukaj i filtruj na całym Dysku Google"));
         globalScopeButton.setOnAction(e -> setSearchScope(SearchScope.GLOBAL));
 
-        HBox scopeToggle = new HBox(2, folderScopeButton, globalScopeButton);
+        scopeToggle = new HBox(2, folderScopeButton, globalScopeButton);
         scopeToggle.setAlignment(Pos.CENTER_LEFT);
         scopeToggle.setPadding(new Insets(2));
         scopeToggle.setStyle(
@@ -318,7 +320,17 @@ public final class FilterToolbarView {
     }
 
     public boolean isAnyFilterActive() {
-        return !getSearchText().isBlank() || getTypeFilter() != TypeFilter.ALL || searchScope == SearchScope.GLOBAL;
+        return !getSearchText().isBlank()
+                || getTypeFilter() != TypeFilter.ALL
+                || (!trashMode && searchScope == SearchScope.GLOBAL);
+    }
+
+    public void setTrashMode(boolean trashMode) {
+        this.trashMode = trashMode;
+        scopeToggle.setVisible(!trashMode);
+        scopeToggle.setManaged(!trashMode);
+        searchField.setPromptText(trashMode ? "Szukaj w koszu... (Ctrl+F)" : "Szukaj po nazwie... (Ctrl+F)");
+        hideSuggestions();
     }
 
     public void focusSearch() {

@@ -3,6 +3,7 @@ package com.example.ui;
 import com.example.core.DriveFilterCriteria;
 import com.example.core.DriveFilterCriteria.SearchScope;
 import com.example.core.DriveHierarchy;
+import com.example.core.DriveSection;
 import com.example.core.DriveSession;
 import com.example.core.LocalUploadPlanner;
 import com.example.core.LocalUploadPlanner.PlannedFile;
@@ -137,6 +138,42 @@ public final class DriveBrowserController {
         return isLoggedIn && !isBusy;
     }
 
+    public boolean isInTrash() {
+        return session.getActiveSection() == DriveSection.TRASH;
+    }
+
+    public boolean canAcceptExternalDrop() {
+        return canInteract() && !isInTrash();
+    }
+
+    public int getTrashItemCount() {
+        return DriveHierarchy.countTopLevelTrashed(allItemsById);
+    }
+
+    public boolean hasTrashItems() {
+        return getTrashItemCount() > 0;
+    }
+
+    public void switchSection(DriveSection section) {
+        if (!isLoggedIn || section == null) {
+            return;
+        }
+        DriveSection target = (section == DriveSection.TRASH) ? DriveSection.TRASH : DriveSection.MYSECTION;
+        if (session.getActiveSection() == target) {
+            return;
+        }
+        session.switchSection(target);
+        boolean inTrash = (target == DriveSection.TRASH);
+        if (inTrash && !clipboard.isEmpty()) {
+            clearClipboard();
+        }
+        filterToolbarView.resetFilters();
+        filterToolbarView.setTrashMode(inTrash);
+        topBarView.setActiveSection(target);
+        refreshCurrentView();
+        updateActionButtonsState();
+    }
+
     public DriveItemsView getActiveView() {
         return activeView;
     }
@@ -152,6 +189,10 @@ public final class DriveBrowserController {
     }
 
     public void renderBreadcrumbs() {
+        if (isInTrash()) {
+            pathBarView.renderTrashHeader();
+            return;
+        }
         ItemId currentId = session.getCurrentFolderId();
         pathBarView.renderBreadcrumbs(
                 currentId,
@@ -161,6 +202,9 @@ public final class DriveBrowserController {
     }
 
     public void enterFolder(ItemId folderId) {
+        if (isInTrash()) {
+            return;
+        }
         filterToolbarView.hideSuggestions();
         if (folderId.equals(session.getCurrentFolderId())) {
             if (filterToolbarView.getSearchScope() == SearchScope.GLOBAL) {
@@ -177,7 +221,7 @@ public final class DriveBrowserController {
     }
 
     public void openItem(DriveItem item) {
-        if (!canInteract() || item == null) {
+        if (!canInteract() || isInTrash() || item == null) {
             return;
         }
         if (item.isNavigable()) {
@@ -211,6 +255,9 @@ public final class DriveBrowserController {
     }
 
     public boolean navigateBack() {
+        if (isInTrash()) {
+            return false;
+        }
         filterToolbarView.hideSuggestions();
         if (session.goBack()) {
             refreshCurrentView();
@@ -220,6 +267,9 @@ public final class DriveBrowserController {
     }
 
     public void navigateForward() {
+        if (isInTrash()) {
+            return;
+        }
         filterToolbarView.hideSuggestions();
         if (session.goForward()) {
             refreshCurrentView();
@@ -237,6 +287,10 @@ public final class DriveBrowserController {
         if (filterToolbarView.isAnyFilterActive()) {
             filterToolbarView.resetFilters();
             refreshCurrentView();
+            return true;
+        }
+        if (isInTrash()) {
+            switchSection(DriveSection.MYSECTION);
             return true;
         }
         return navigateBack();
@@ -261,6 +315,13 @@ public final class DriveBrowserController {
         if (!isLoggedIn) {
             return List.of();
         }
+        if (isInTrash()) {
+            return DriveFilterCriteria.suggestTrashItems(
+                    allItemsById,
+                    filterToolbarView.getSearchText(),
+                    filterToolbarView.getTypeFilter(),
+                    MAX_LIVE_SUGGESTIONS);
+        }
         return DriveFilterCriteria.suggestItems(
                 allItemsById.values(),
                 session.getCurrentFolderId(),
@@ -284,6 +345,11 @@ public final class DriveBrowserController {
             return;
         }
         filterToolbarView.resetFilters();
+        if (isInTrash()) {
+            refreshCurrentView();
+            activeView.selectItemById(item.id());
+            return;
+        }
         if (item.isNavigable()) {
             session.enterFolder(item.id());
             refreshCurrentView();
@@ -306,12 +372,13 @@ public final class DriveBrowserController {
     public void updateActionButtonsState() {
         DriveItem selected = isLoggedIn ? getSelectedItem() : null;
         boolean hasSelection = selected != null;
-        boolean canDuplicate = hasSelection && !selected.isNavigable() && !selected.trashed();
-        pathBarView.updateActionButtonsState(isLoggedIn, hasSelection, canDuplicate, isBusy);
+        boolean inTrash = isInTrash();
+        boolean canDuplicate = !inTrash && hasSelection && !selected.isNavigable() && !selected.trashed();
+        pathBarView.updateActionButtonsState(isLoggedIn, inTrash, hasSelection, canDuplicate, hasTrashItems(), isBusy);
     }
 
     public boolean canMoveById(ItemId itemId, ItemId targetFolderId) {
-        if (!canInteract() || itemId == null || inFlightMoves.contains(itemId)) {
+        if (!canInteract() || isInTrash() || itemId == null || inFlightMoves.contains(itemId)) {
             return false;
         }
         DriveItem item = allItemsById.get(itemId);
@@ -319,7 +386,7 @@ public final class DriveBrowserController {
     }
 
     public void promptMove(DriveItem item) {
-        if (!canInteract() || item == null) {
+        if (!canInteract() || isInTrash() || item == null) {
             return;
         }
         MoveItemDialog.show(item, allItemsById, folderIds)
@@ -327,7 +394,7 @@ public final class DriveBrowserController {
     }
 
     public void copyItemToClipboard(DriveItem item) {
-        if (!canInteract() || item == null) {
+        if (!canInteract() || isInTrash() || item == null) {
             return;
         }
         if (item.isNavigable()) {
@@ -341,7 +408,7 @@ public final class DriveBrowserController {
     }
 
     public void duplicateItem(DriveItem item) {
-        if (!canInteract() || item == null) {
+        if (!canInteract() || isInTrash() || item == null) {
             return;
         }
         if (item.isNavigable()) {
@@ -352,7 +419,7 @@ public final class DriveBrowserController {
     }
 
     public void cutItem(DriveItem item) {
-        if (!canInteract() || item == null) {
+        if (!canInteract() || isInTrash() || item == null) {
             return;
         }
         clipboard.cut(item.id());
@@ -363,7 +430,7 @@ public final class DriveBrowserController {
 
     public boolean canPasteIntoCurrentFolder() {
         DriveClipboard.Entry entry = clipboard.getEntry();
-        if (entry == null || !canInteract()) {
+        if (entry == null || !canInteract() || isInTrash()) {
             return false;
         }
         if (entry.mode() == DriveClipboard.Mode.CUT) {
@@ -433,7 +500,7 @@ public final class DriveBrowserController {
     }
 
     public void promptUploadFiles() {
-        if (!canInteract()) {
+        if (!canInteract() || isInTrash()) {
             return;
         }
         Window owner = contentHost != null && contentHost.getScene() != null
@@ -451,7 +518,7 @@ public final class DriveBrowserController {
     }
 
     public void promptUploadFolder() {
-        if (!canInteract()) {
+        if (!canInteract() || isInTrash()) {
             return;
         }
         Window owner = contentHost != null && contentHost.getScene() != null
@@ -467,25 +534,55 @@ public final class DriveBrowserController {
     }
 
     public void promptCreateFolder() {
-        if (!canInteract()) {
+        if (!canInteract() || isInTrash()) {
             return;
         }
         DriveDialogs.showCreateFolderDialog().ifPresent(this::createFolder);
     }
 
     public void promptRename(DriveItem item) {
-        if (!canInteract() || item == null) {
+        if (!canInteract() || isInTrash() || item == null) {
             return;
         }
         DriveDialogs.showRenameDialog(item).ifPresent(newName -> renameItem(item, newName));
     }
 
     public void promptMoveToTrash(DriveItem item) {
-        if (!canInteract() || item == null) {
+        if (!canInteract() || isInTrash() || item == null) {
             return;
         }
         if (DriveDialogs.confirmMoveToTrash(item)) {
             moveItemToTrash(item);
+        }
+    }
+
+    public void promptRestoreFromTrash(DriveItem item) {
+        if (!canInteract() || item == null || !item.trashed()) {
+            return;
+        }
+        restoreItemFromTrash(item);
+    }
+
+    public void promptDeletePermanently(DriveItem item) {
+        if (!canInteract() || item == null) {
+            return;
+        }
+        if (DriveDialogs.confirmDeletePermanently(item)) {
+            deleteItemPermanently(item);
+        }
+    }
+
+    public void promptEmptyTrash() {
+        if (!canInteract()) {
+            return;
+        }
+        int trashCount = getTrashItemCount();
+        if (trashCount <= 0) {
+            statusBarView.setStatus("Kosz jest już pusty.");
+            return;
+        }
+        if (DriveDialogs.confirmEmptyTrash(trashCount)) {
+            emptyTrash();
         }
     }
 
@@ -522,10 +619,15 @@ public final class DriveBrowserController {
                     }
                     if (!session.getCurrentFolderId().equals(ItemId.root())
                             && !folderIds.contains(session.getCurrentFolderId())) {
+                        DriveSection currentSection = session.getActiveSection();
                         session = new DriveSession(accountId);
+                        session.switchSection(currentSection);
                     }
                     isLoggedIn = true;
                     filterToolbarView.setControlsDisabled(false);
+                    filterToolbarView.setTrashMode(isInTrash());
+                    topBarView.setActiveSection(session.getActiveSection());
+                    updateTrashCountBadge();
                     refreshCurrentView();
                     String userText = profile.displayName().isBlank() ? profile.email()
                             : profile.displayName() + " (" + profile.email() + ")";
@@ -557,9 +659,12 @@ public final class DriveBrowserController {
                     inFlightMoves.clear();
                     clearClipboard();
                     filterToolbarView.resetFilters();
+                    filterToolbarView.setTrashMode(false);
                     filterToolbarView.setControlsDisabled(true);
                     session = new DriveSession(accountId);
                     isLoggedIn = false;
+                    topBarView.setActiveSection(DriveSection.MYSECTION);
+                    topBarView.setTrashCount(0);
                     renderBreadcrumbs();
                     activeView.render(
                             List.of(),
@@ -607,7 +712,7 @@ public final class DriveBrowserController {
     }
 
     public void showCurrentFolderDropOverlay() {
-        if (!canInteract() || dropOverlay == null) {
+        if (!canAcceptExternalDrop() || dropOverlay == null) {
             return;
         }
         String folderName = DriveHierarchy.folderDisplayName(session.getCurrentFolderId(), allItemsById);
@@ -636,7 +741,7 @@ public final class DriveBrowserController {
     }
 
     private void uploadPaths(List<Path> selectedPaths, ItemId targetParentId) {
-        if (!canInteract() || selectedPaths == null || selectedPaths.isEmpty() || targetParentId == null) {
+        if (!canAcceptExternalDrop() || selectedPaths == null || selectedPaths.isEmpty() || targetParentId == null) {
             return;
         }
         boolean targetIsRoot = targetParentId.equals(ItemId.root());
@@ -937,11 +1042,25 @@ public final class DriveBrowserController {
             try {
                 driveGateway.moveToTrash(accountId, item.id());
                 Platform.runLater(() -> {
-                    if (clipboard.contains(item.id())) {
-                        clearClipboard();
+                    Set<ItemId> affectedIds = new HashSet<>();
+                    affectedIds.add(item.id());
+                    if (item.isNavigable()) {
+                        affectedIds.addAll(DriveHierarchy.collectDescendantIds(item.id(), allItemsById.values()));
                     }
-                    allItemsById.remove(item.id());
-                    folderIds.remove(item.id());
+                    for (ItemId id : affectedIds) {
+                        if (clipboard.contains(id)) {
+                            clearClipboard();
+                        }
+                        DriveItem existing = allItemsById.get(id);
+                        if (existing != null) {
+                            allItemsById.put(id, DriveHierarchy.withTrashed(existing, true));
+                        }
+                        folderIds.remove(id);
+                    }
+                    if (affectedIds.contains(session.getCurrentFolderId())) {
+                        session = new DriveSession(accountId);
+                    }
+                    updateTrashCountBadge();
                     refreshCurrentView();
                     setBusy(false, "Przeniesiono do kosza: " + item.name());
                 });
@@ -951,32 +1070,150 @@ public final class DriveBrowserController {
         });
     }
 
-    private void refreshCurrentView() {
-        List<DriveItem> visible = DriveFilterCriteria.filterAndSort(
-                allItemsById.values(),
-                session.getCurrentFolderId(),
-                folderIds,
-                filterToolbarView.getSearchText(),
-                filterToolbarView.getSearchScope(),
-                filterToolbarView.getTypeFilter(),
-                filterToolbarView.getSortField(),
-                filterToolbarView.getSortDirection());
+    private void restoreItemFromTrash(DriveItem item) {
+        setBusy(true, "Przywracanie \"" + item.name() + "\" z kosza...");
+        executor.submit(() -> {
+            try {
+                DriveItem restored = driveGateway.restoreFromTrash(accountId, item.id());
+                Platform.runLater(() -> {
+                    allItemsById.put(restored.id(), restored);
+                    if (restored.isNavigable() && !restored.trashed()) {
+                        folderIds.add(restored.id());
+                        Set<ItemId> descendantIds = DriveHierarchy.collectDescendantIds(
+                                restored.id(), allItemsById.values());
+                        for (ItemId descId : descendantIds) {
+                            DriveItem desc = allItemsById.get(descId);
+                            if (desc != null && desc.trashed()) {
+                                DriveItem restoredDesc = DriveHierarchy.withTrashed(desc, false);
+                                allItemsById.put(descId, restoredDesc);
+                                if (restoredDesc.isNavigable()) {
+                                    folderIds.add(descId);
+                                }
+                            }
+                        }
+                    }
+                    updateTrashCountBadge();
+                    refreshCurrentView();
+                    setBusy(false, "Przywrócono z kosza: " + restored.name());
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> setBusy(false, "Błąd podczas przywracania z kosza: " + e.getMessage()));
+            }
+        });
+    }
 
-        boolean globalMode = filterToolbarView.getSearchScope() == SearchScope.GLOBAL;
-        Function<DriveItem, String> locationProvider = globalMode ? this::formatItemParentPath : item -> null;
-        String emptyMessage = !isLoggedIn
-                ? "Zaloguj się przez Google, aby wyświetlić pliki z Dysku."
-                : (filterToolbarView.isAnyFilterActive()
-                        ? "Brak elementów spełniających kryteria wyszukiwania lub filtrowania."
-                        : "Ten folder jest pusty.");
+    private void deleteItemPermanently(DriveItem item) {
+        setBusy(true, "Trwałe usuwanie \"" + item.name() + "\"...");
+        executor.submit(() -> {
+            try {
+                driveGateway.deletePermanently(accountId, item.id());
+                Platform.runLater(() -> {
+                    Set<ItemId> removedIds = new HashSet<>();
+                    removedIds.add(item.id());
+                    if (item.isNavigable()) {
+                        removedIds.addAll(DriveHierarchy.collectDescendantIds(item.id(), allItemsById.values()));
+                    }
+                    for (ItemId id : removedIds) {
+                        if (clipboard.contains(id)) {
+                            clearClipboard();
+                        }
+                        allItemsById.remove(id);
+                        folderIds.remove(id);
+                    }
+                    if (!isInTrash() && removedIds.contains(session.getCurrentFolderId())) {
+                        session = new DriveSession(accountId);
+                    }
+                    updateTrashCountBadge();
+                    refreshCurrentView();
+                    setBusy(false, "Trwale usunięto: " + item.name());
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> setBusy(false, "Błąd podczas trwałego usuwania: " + e.getMessage()));
+            }
+        });
+    }
+
+    private void emptyTrash() {
+        setBusy(true, "Opróżnianie kosza...");
+        executor.submit(() -> {
+            try {
+                driveGateway.emptyTrash(accountId);
+                Platform.runLater(() -> {
+                    List<ItemId> trashedIds = allItemsById.values().stream()
+                            .filter(DriveItem::trashed)
+                            .map(DriveItem::id)
+                            .toList();
+                    for (ItemId id : trashedIds) {
+                        if (clipboard.contains(id)) {
+                            clearClipboard();
+                        }
+                        allItemsById.remove(id);
+                        folderIds.remove(id);
+                    }
+                    updateTrashCountBadge();
+                    refreshCurrentView();
+                    setBusy(false, "Opróżniono kosz.");
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> setBusy(false, "Błąd podczas opróżniania kosza: " + e.getMessage()));
+            }
+        });
+    }
+
+    private void updateTrashCountBadge() {
+        if (topBarView != null) {
+            topBarView.setTrashCount(getTrashItemCount());
+        }
+    }
+
+    private void refreshCurrentView() {
+        boolean inTrash = isInTrash();
+        List<DriveItem> visible = inTrash
+                ? DriveFilterCriteria.filterAndSortTrash(
+                        allItemsById,
+                        filterToolbarView.getSearchText(),
+                        filterToolbarView.getTypeFilter(),
+                        filterToolbarView.getSortField(),
+                        filterToolbarView.getSortDirection())
+                : DriveFilterCriteria.filterAndSort(
+                        allItemsById.values(),
+                        session.getCurrentFolderId(),
+                        folderIds,
+                        filterToolbarView.getSearchText(),
+                        filterToolbarView.getSearchScope(),
+                        filterToolbarView.getTypeFilter(),
+                        filterToolbarView.getSortField(),
+                        filterToolbarView.getSortDirection());
+
+        boolean globalMode = !inTrash && filterToolbarView.getSearchScope() == SearchScope.GLOBAL;
+        Function<DriveItem, String> locationProvider = (globalMode || inTrash)
+                ? this::formatItemParentPath
+                : item -> null;
+        String emptyMessage;
+        if (!isLoggedIn) {
+            emptyMessage = "Zaloguj się przez Google, aby wyświetlić pliki z Dysku.";
+        } else if (filterToolbarView.isAnyFilterActive()) {
+            emptyMessage = inTrash
+                    ? "Brak elementów w koszu spełniających kryteria wyszukiwania lub filtrowania."
+                    : "Brak elementów spełniających kryteria wyszukiwania lub filtrowania.";
+        } else {
+            emptyMessage = inTrash ? "Kosz jest pusty." : "Ten folder jest pusty.";
+        }
 
         renderBreadcrumbs();
         activeView.render(visible, isLoggedIn, emptyMessage, locationProvider);
 
         if (isLoggedIn && !isBusy && inFlightMoves.isEmpty()) {
-            String status = filterToolbarView.isAnyFilterActive()
-                    ? "Znaleziono elementów: " + visible.size() + (globalMode ? " (cały dysk)" : " (ten folder)")
-                    : "Elementów w tym folderze: " + visible.size();
+            String status;
+            if (inTrash) {
+                status = filterToolbarView.isAnyFilterActive()
+                        ? "Znaleziono w koszu: " + visible.size()
+                        : "Elementów w koszu: " + visible.size();
+            } else {
+                status = filterToolbarView.isAnyFilterActive()
+                        ? "Znaleziono elementów: " + visible.size() + (globalMode ? " (cały dysk)" : " (ten folder)")
+                        : "Elementów w tym folderze: " + visible.size();
+            }
             statusBarView.setStatus(status);
         }
     }

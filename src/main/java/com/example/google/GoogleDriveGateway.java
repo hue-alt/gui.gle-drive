@@ -288,6 +288,46 @@ public class GoogleDriveGateway implements DriveGateway {
     }
 
     @Override
+    public DriveItem restoreFromTrash(AccountId accountId, ItemId itemId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        File metadata = new File().setTrashed(false);
+        try {
+            File updated = drive.files().update(itemId.value(), metadata)
+                    .setSupportsAllDrives(true)
+                    .setFields(FILE_FIELDS)
+                    .execute();
+            return GoogleDriveMapper.toDriveItem(accountId, updated);
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to restore item " + itemId.value() + " from trash on Google Drive", e);
+        }
+    }
+
+    @Override
+    public void deletePermanently(AccountId accountId, ItemId itemId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        try {
+            drive.files().delete(itemId.value()).setSupportsAllDrives(true).execute();
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to permanently delete item " + itemId.value() + " on Google Drive", e);
+        }
+    }
+
+    @Override
+    public void emptyTrash(AccountId accountId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        try {
+            drive.files().emptyTrash().execute();
+        } catch (IOException e) {
+            throw new DriveSyncException("Failed to empty Google Drive trash for account: " + accountId.value(), e);
+        }
+    }
+
+    @Override
     public String fetchStartPageToken(AccountId accountId) {
         Objects.requireNonNull(accountId, "accountId must not be null");
         Drive drive = clientProvider.apply(accountId);

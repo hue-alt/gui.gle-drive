@@ -36,7 +36,7 @@ public final class DriveKeyHandler {
             controller.focusSearch();
             return true;
         }
-        if (!controller.canInteract()) {
+        if (!controller.canInteract() || controller.isInTrash()) {
             return false;
         }
         DriveItem selected = controller.getSelectedItem();
@@ -125,11 +125,29 @@ public final class DriveKeyHandler {
                 yield true;
             }
             case ENTER -> {
+                if (controller.isInTrash()) {
+                    yield false;
+                }
                 DriveItem selected = controller.getSelectedItem();
                 if (selected == null) {
                     yield false;
                 }
                 controller.openItem(selected);
+                yield true;
+            }
+            case DELETE -> {
+                if (!controller.canInteract()) {
+                    yield false;
+                }
+                DriveItem selected = controller.getSelectedItem();
+                if (selected == null) {
+                    yield false;
+                }
+                if (controller.isInTrash() || event.isShiftDown()) {
+                    controller.promptDeletePermanently(selected);
+                } else {
+                    controller.promptMoveToTrash(selected);
+                }
                 yield true;
             }
             default -> false;

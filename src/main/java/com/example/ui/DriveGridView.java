@@ -55,6 +55,8 @@ public final class DriveGridView implements DriveItemsView {
     private final List<Button> checkButtons = new ArrayList<>();
     private final ContextMenu gridContextMenu;
     private final MenuItem pasteHereItem;
+    private final ContextMenu trashContextMenu;
+    private final MenuItem emptyTrashBackgroundItem;
 
     private final Consumer<ItemId> onEnterFolder;
     private final Consumer<DriveItem> onOpenFile;
@@ -67,6 +69,10 @@ public final class DriveGridView implements DriveItemsView {
     private final BooleanSupplier canPasteHere;
     private final Consumer<DriveItem> onRename;
     private final Consumer<DriveItem> onMoveToTrash;
+    private final Consumer<DriveItem> onRestoreFromTrash;
+    private final Consumer<DriveItem> onDeletePermanently;
+    private final BooleanSupplier isTrashView;
+    private final BooleanSupplier canEmptyTrash;
     private final BiPredicate<ItemId, ItemId> canDropItemToFolder;
     private final BiConsumer<ItemId, ItemId> onDropItemToFolder;
     private final BiConsumer<List<Path>, ItemId> onUploadFilesToFolder;
@@ -92,6 +98,11 @@ public final class DriveGridView implements DriveItemsView {
             BooleanSupplier canPasteHere,
             Consumer<DriveItem> onRename,
             Consumer<DriveItem> onMoveToTrash,
+            Consumer<DriveItem> onRestoreFromTrash,
+            Consumer<DriveItem> onDeletePermanently,
+            Runnable onEmptyTrash,
+            BooleanSupplier isTrashView,
+            BooleanSupplier canEmptyTrash,
             BiPredicate<ItemId, ItemId> canDropItemToFolder,
             BiConsumer<ItemId, ItemId> onDropItemToFolder,
             BiConsumer<List<Path>, ItemId> onUploadFilesToFolder,
@@ -109,6 +120,10 @@ public final class DriveGridView implements DriveItemsView {
         this.canPasteHere = canPasteHere;
         this.onRename = onRename;
         this.onMoveToTrash = onMoveToTrash;
+        this.onRestoreFromTrash = onRestoreFromTrash;
+        this.onDeletePermanently = onDeletePermanently;
+        this.isTrashView = isTrashView;
+        this.canEmptyTrash = canEmptyTrash;
         this.canDropItemToFolder = canDropItemToFolder;
         this.onDropItemToFolder = onDropItemToFolder;
         this.onUploadFilesToFolder = onUploadFilesToFolder;
@@ -147,14 +162,28 @@ public final class DriveGridView implements DriveItemsView {
         gridContextMenu.getItems().addAll(uploadFilesItem, uploadFolderItem, new SeparatorMenuItem(), newFolderItem,
                 pasteHereItem);
 
+        trashContextMenu = new ContextMenu();
+        emptyTrashBackgroundItem = new MenuItem(
+                "Opróżnij kosz",
+                LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.7));
+        emptyTrashBackgroundItem.setOnAction(ev -> onEmptyTrash.run());
+        trashContextMenu.getItems().add(emptyTrashBackgroundItem);
+
         gridPane.setOnMouseClicked(e -> {
             gridContextMenu.hide();
+            trashContextMenu.hide();
             if (e.getTarget() == gridPane && e.getButton() == MouseButton.PRIMARY) {
                 clearSelection();
             }
         });
         gridPane.setOnContextMenuRequested(e -> {
             if (!canInteract.getAsBoolean() || e.getTarget() != gridPane) {
+                return;
+            }
+            if (isTrashView.getAsBoolean()) {
+                emptyTrashBackgroundItem.setDisable(!canEmptyTrash.getAsBoolean());
+                trashContextMenu.show(gridPane, e.getScreenX(), e.getScreenY());
+                e.consume();
                 return;
             }
             boolean pasteAvailable = canPasteHere.getAsBoolean();
@@ -431,12 +460,20 @@ public final class DriveGridView implements DriveItemsView {
         card.setOnMouseExited(e -> card.setStyle(
                 cardStyleFor(index == selectedIndex, Objects.equals(cutItemId, item.id()))));
 
-        String hint = item.isNavigable()
-                ? "\nKliknij lub naciśnij Enter, aby otworzyć • Przeciągnij, aby przenieść"
-                : "\nKliknij dwukrotnie lub naciśnij Enter, aby otworzyć • Przeciągnij, aby przenieść";
+        boolean inTrash = isTrashView.getAsBoolean();
+        String hint = inTrash
+                ? "\nElement w koszu • Kliknij PPM, aby przywrócić lub usunąć trwale"
+                : (item.isNavigable()
+                        ? "\nKliknij lub naciśnij Enter, aby otworzyć • Przeciągnij, aby przenieść"
+                        : "\nKliknij dwukrotnie lub naciśnij Enter, aby otworzyć • Przeciągnij, aby przenieść");
         card.setOnMouseClicked(e -> {
             gridContextMenu.hide();
+            trashContextMenu.hide();
             if (e.getButton() != MouseButton.PRIMARY || !e.isStillSincePress()) {
+                return;
+            }
+            if (inTrash) {
+                selectCard(index);
                 return;
             }
             if (item.isNavigable()) {
@@ -453,7 +490,7 @@ public final class DriveGridView implements DriveItemsView {
 
         // Drag source (any file or folder can be dragged to move)
         card.setOnDragDetected(e -> {
-            if (!canInteract.getAsBoolean()) {
+            if (!canInteract.getAsBoolean() || isTrashView.getAsBoolean()) {
                 return;
             }
             Dragboard db = card.startDragAndDrop(TransferMode.MOVE);
@@ -477,7 +514,7 @@ public final class DriveGridView implements DriveItemsView {
 
         // Drop target (folder cards accept dragged Drive items or external
         // files/folders)
-        if (item.isNavigable()) {
+        if (item.isNavigable() && !inTrash) {
             card.setOnDragOver(e -> {
                 Dragboard db = e.getDragboard();
                 if (db.hasContent(UiStyles.DRAG_ITEM_FORMAT)) {
@@ -524,13 +561,14 @@ public final class DriveGridView implements DriveItemsView {
             });
         }
 
-        ContextMenu cardMenu = createCardContextMenu(item);
+        ContextMenu cardMenu = inTrash ? createTrashCardContextMenu(item) : createCardContextMenu(item);
         card.setOnContextMenuRequested(e -> {
             if (!canInteract.getAsBoolean()) {
                 return;
             }
             selectCard(index);
             gridContextMenu.hide();
+            trashContextMenu.hide();
             cardMenu.show(card, e.getScreenX(), e.getScreenY());
             e.consume();
         });
@@ -577,11 +615,32 @@ public final class DriveGridView implements DriveItemsView {
         renameItem.setOnAction(e -> onRename.accept(item));
 
         MenuItem trashItem = new MenuItem(
-                "Przenieś do kosza",
+                "Przenieś do kosza (Delete)",
                 LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
         trashItem.setOnAction(e -> onMoveToTrash.accept(item));
 
-        menu.getItems().addAll(cutItem, renameItem, new SeparatorMenuItem(), trashItem);
+        MenuItem deletePermanentlyItem = new MenuItem(
+                "Usuń trwale (Shift+Delete)",
+                LucideIcon.TRASH_2.create(14, Color.web("#991b1b"), 1.6));
+        deletePermanentlyItem.setOnAction(e -> onDeletePermanently.accept(item));
+
+        menu.getItems().addAll(cutItem, renameItem, new SeparatorMenuItem(), trashItem, deletePermanentlyItem);
+        return menu;
+    }
+
+    private ContextMenu createTrashCardContextMenu(DriveItem item) {
+        ContextMenu menu = new ContextMenu();
+        MenuItem restoreItem = new MenuItem(
+                "Przywróć z kosza",
+                LucideIcon.ROTATE_CCW.create(14, Color.web("#2563eb"), 1.6));
+        restoreItem.setOnAction(e -> onRestoreFromTrash.accept(item));
+
+        MenuItem deletePermanentlyItem = new MenuItem(
+                "Usuń trwale (Delete)",
+                LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
+        deletePermanentlyItem.setOnAction(e -> onDeletePermanently.accept(item));
+
+        menu.getItems().addAll(restoreItem, new SeparatorMenuItem(), deletePermanentlyItem);
         return menu;
     }
 }

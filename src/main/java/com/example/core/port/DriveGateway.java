@@ -37,6 +37,15 @@ public interface DriveGateway {
         throw new UnsupportedOperationException("uploadFile is not supported by " + getClass().getSimpleName());
     }
     void moveToTrash(AccountId accountId, ItemId itemId);
+    default DriveItem restoreFromTrash(AccountId accountId, ItemId itemId) {
+        throw new UnsupportedOperationException("restoreFromTrash is not supported by " + getClass().getSimpleName());
+    }
+    default void deletePermanently(AccountId accountId, ItemId itemId) {
+        throw new UnsupportedOperationException("deletePermanently is not supported by " + getClass().getSimpleName());
+    }
+    default void emptyTrash(AccountId accountId) {
+        throw new UnsupportedOperationException("emptyTrash is not supported by " + getClass().getSimpleName());
+    }
     String fetchStartPageToken(AccountId accountId);
     PageChanges fetchChanges(AccountId accountId, String pageToken);
     default void downloadFile(AccountId accountId, ItemId itemId, Path targetPath) {
