@@ -3,6 +3,7 @@ package com.example.google;
 import com.example.core.exception.DriveSyncException;
 import com.example.model.AccountId;
 import com.example.model.ItemId;
+import com.example.model.MimeType;
 import com.google.api.client.http.LowLevelHttpRequest;
 import com.google.api.client.http.LowLevelHttpResponse;
 import com.google.api.client.json.gson.GsonFactory;
@@ -112,5 +113,49 @@ class GoogleDriveGatewayDownloadTest {
 
         assertFalse(Files.exists(target));
         assertFalse(Files.exists(tempDir.resolve("brak.bin.part")));
+    }
+
+    @Test
+    void exportsWorkspaceDocAndReportsProgress() throws IOException {
+        byte[] content = "exported-pdf-payload".getBytes(StandardCharsets.UTF_8);
+        List<String> calls = new ArrayList<>();
+        List<long[]> progressEvents = new ArrayList<>();
+
+        MockHttpTransport transport = new MockHttpTransport() {
+            @Override
+            public LowLevelHttpRequest buildRequest(String method, String url) {
+                calls.add(method + " " + url);
+                return new MockLowLevelHttpRequest() {
+                    @Override
+                    public LowLevelHttpResponse execute() {
+                        return new MockLowLevelHttpResponse()
+                                .setStatusCode(200)
+                                .setContentType("application/pdf")
+                                .addHeader("Content-Length", String.valueOf(content.length))
+                                .setContent(content);
+                    }
+                };
+            }
+        };
+
+        GoogleDriveGateway gateway = new GoogleDriveGateway(acc -> buildMockDrive(transport));
+        Path target = tempDir.resolve("raport.pdf");
+
+        gateway.exportFile(
+                ACCOUNT,
+                new ItemId("doc-99"),
+                new MimeType("application/pdf"),
+                target,
+                (exported, total) -> progressEvents.add(new long[]{exported, total}));
+
+        assertEquals(1, calls.size());
+        assertTrue(calls.getFirst().startsWith("GET "));
+        assertTrue(calls.getFirst().contains("/files/doc-99/export"));
+        assertTrue(calls.getFirst().contains("mimeType=application/pdf"));
+        assertArrayEquals(content, Files.readAllBytes(target));
+        assertTrue(progressEvents.size() >= 2);
+        assertEquals(0L, progressEvents.getFirst()[0]);
+        assertEquals(content.length, progressEvents.getLast()[0]);
+        assertFalse(Files.exists(tempDir.resolve("raport.pdf.part")));
     }
 }

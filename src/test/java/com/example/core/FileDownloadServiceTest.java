@@ -2,12 +2,14 @@ package com.example.core;
 
 import com.example.core.exception.ChecksumMismatchException;
 import com.example.core.exception.DriveSyncException;
+import com.example.core.exception.WorkspaceExportException;
 import com.example.core.port.DriveGateway;
 import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.ByteSize;
 import com.example.model.CloudFile;
 import com.example.model.DriveItem;
+import com.example.model.GoogleWorkspaceDoc;
 import com.example.model.ItemId;
 import com.example.model.MimeType;
 import org.junit.jupiter.api.Test;
@@ -155,6 +157,83 @@ class FileDownloadServiceTest {
         assertEquals(HELLO_MD5, FileDownloadService.computeMd5Hex(hello));
     }
 
+    @Test
+    void exportsGoogleWorkspaceDocToSelectedFormat() throws Exception {
+        byte[] pdfBytes = "%PDF-1.7 mock".getBytes(StandardCharsets.UTF_8);
+        StubGateway gateway = new StubGateway(pdfBytes);
+        FileDownloadService service = new FileDownloadService(gateway);
+
+        GoogleWorkspaceDoc doc = new GoogleWorkspaceDoc(
+                new ItemId("doc-1"), ACCOUNT, "Umowa",
+                new MimeType("application/vnd.google-apps.document"), ItemId.root(), NOW, false, false);
+        MimeType pdfMime = new MimeType("application/pdf");
+        Path target = tempDir.resolve("Umowa.pdf");
+        List<long[]> progress = new ArrayList<>();
+
+        FileDownloadService.ExportResult result = service.exportWorkspaceDoc(
+                ACCOUNT, doc, pdfMime, target,
+                (bytes, total) -> progress.add(new long[]{bytes, total}));
+
+        assertEquals(target.toAbsolutePath().normalize(), result.targetPath());
+        assertEquals(pdfBytes.length, result.bytesExported());
+        assertEquals("PDF", result.format().shortName());
+        assertEquals(".pdf", result.format().extension());
+        assertEquals(pdfMime, gateway.lastExportMime);
+        assertArrayEquals(pdfBytes, Files.readAllBytes(target));
+        assertFalse(progress.isEmpty());
+        assertNoTempFilesRemaining(tempDir);
+    }
+
+    @Test
+    void rejectsUnsupportedExportFormatForWorkspaceDoc() throws IOException {
+        StubGateway gateway = new StubGateway(HELLO_BYTES);
+        FileDownloadService service = new FileDownloadService(gateway);
+
+        GoogleWorkspaceDoc doc = new GoogleWorkspaceDoc(
+                new ItemId("doc-2"), ACCOUNT, "Notatka",
+                new MimeType("application/vnd.google-apps.document"), ItemId.root(), NOW, false, false);
+        MimeType xlsxMime = new MimeType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        Path target = tempDir.resolve("Notatka.xlsx");
+
+        assertThrows(
+                WorkspaceExportException.class,
+                () -> service.exportWorkspaceDoc(ACCOUNT, doc, xlsxMime, target, null));
+
+        assertFalse(Files.exists(target));
+        assertNoTempFilesRemaining(tempDir);
+    }
+
+    @Test
+    void buildsExportOptionsAndSuggestedFileNamesForDocsSheetsSlides() {
+        GoogleWorkspaceDoc doc = new GoogleWorkspaceDoc(
+                new ItemId("d1"), ACCOUNT, "Raport",
+                new MimeType("application/vnd.google-apps.document"), ItemId.root(), NOW, false, false);
+        GoogleWorkspaceDoc sheet = new GoogleWorkspaceDoc(
+                new ItemId("d2"), ACCOUNT, "Budzet.xlsx",
+                new MimeType("application/vnd.google-apps.spreadsheet"), ItemId.root(), NOW, false, false);
+        GoogleWorkspaceDoc slide = new GoogleWorkspaceDoc(
+                new ItemId("d3"), ACCOUNT, "Prezentacja",
+                new MimeType("application/vnd.google-apps.presentation"), ItemId.root(), NOW, false, false);
+        GoogleWorkspaceDoc form = new GoogleWorkspaceDoc(
+                new ItemId("d4"), ACCOUNT, "Ankieta",
+                new MimeType("application/vnd.google-apps.form"), ItemId.root(), NOW, false, false);
+
+        List<FileDownloadService.ExportOption> docOpts = FileDownloadService.supportedExportOptions(doc);
+        assertEquals(List.of("DOCX", "PDF"), docOpts.stream().map(FileDownloadService.ExportOption::shortName).toList());
+        assertEquals("Raport.docx", FileDownloadService.suggestedExportFileName(doc.name(), docOpts.get(0)));
+        assertEquals("Raport.pdf", FileDownloadService.suggestedExportFileName(doc.name(), docOpts.get(1)));
+
+        List<FileDownloadService.ExportOption> sheetOpts = FileDownloadService.supportedExportOptions(sheet);
+        assertEquals(List.of("XLSX", "PDF"), sheetOpts.stream().map(FileDownloadService.ExportOption::shortName).toList());
+        assertEquals("Budzet.xlsx", FileDownloadService.suggestedExportFileName(sheet.name(), sheetOpts.get(0)));
+
+        List<FileDownloadService.ExportOption> slideOpts = FileDownloadService.supportedExportOptions(slide);
+        assertEquals(List.of("PPTX", "PDF"), slideOpts.stream().map(FileDownloadService.ExportOption::shortName).toList());
+        assertEquals("Prezentacja.pptx", FileDownloadService.suggestedExportFileName(slide.name(), slideOpts.get(0)));
+
+        assertTrue(FileDownloadService.supportedExportOptions(form).isEmpty());
+    }
+
     private static void assertNoTempFilesRemaining(Path dir) throws IOException {
         try (Stream<Path> entries = Files.list(dir)) {
             List<Path> leftovers = entries
@@ -168,6 +247,7 @@ class FileDownloadServiceTest {
     private static final class StubGateway implements DriveGateway {
         private final byte[] payload;
         private RuntimeException failWith;
+        private MimeType lastExportMime;
 
         private StubGateway(byte[] payload) {
             this.payload = payload;
@@ -228,6 +308,30 @@ class FileDownloadServiceTest {
             }
             if (progressListener != null) {
                 progressListener.onProgress(payload.length, expectedTotalBytes);
+            }
+        }
+
+        @Override
+        public void exportFile(
+                AccountId accountId,
+                ItemId itemId,
+                MimeType exportMimeType,
+                Path targetPath,
+                DownloadProgressListener progressListener) {
+            if (failWith != null) {
+                throw failWith;
+            }
+            lastExportMime = exportMimeType;
+            if (progressListener != null) {
+                progressListener.onProgress(0L, -1L);
+            }
+            try {
+                Files.write(targetPath, payload);
+            } catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+            if (progressListener != null) {
+                progressListener.onProgress(payload.length, payload.length);
             }
         }
     }
