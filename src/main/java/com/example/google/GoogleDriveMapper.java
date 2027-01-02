@@ -21,6 +21,7 @@ import java.util.Objects;
 
 public final class GoogleDriveMapper {
     public static final String FOLDER_MIME_TYPE = "application/vnd.google-apps.folder";
+    public static final String SHORTCUT_MIME_TYPE = "application/vnd.google-apps.shortcut";
     private static final String FALLBACK_MIME_TYPE = "application/octet-stream";
 
     private GoogleDriveMapper() {

@@ -40,6 +40,10 @@ public record MimeType(String mimeType) {
         return category() == FileCategory.FOLDER;
     }
 
+    public boolean isShortcut() {
+        return "application/vnd.google-apps.shortcut".equals(mimeType);
+    }
+
     public boolean isImage() {
         return category() == FileCategory.IMAGE;
     }

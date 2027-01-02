@@ -34,6 +34,9 @@ public interface DriveGateway {
     default DriveItem copy(AccountId accountId, ItemId itemId, ItemId targetParentId, String newName) {
         throw new UnsupportedOperationException("copy is not supported by " + getClass().getSimpleName());
     }
+    default DriveItem createShortcut(AccountId accountId, ItemId targetItemId, ItemId targetParentId, String shortcutName) {
+        throw new UnsupportedOperationException("createShortcut is not supported by " + getClass().getSimpleName());
+    }
     default DriveItem uploadFile(
             AccountId accountId,
             ItemId parentId,

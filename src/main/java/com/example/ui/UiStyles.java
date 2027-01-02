@@ -64,6 +64,9 @@ public final class UiStyles {
     }
 
     public static LucideIcon iconFor(DriveItem item) {
+        if (item.mimeType().isShortcut()) {
+            return LucideIcon.LINK;
+        }
         return switch (item.mimeType().category()) {
             case FOLDER -> LucideIcon.FOLDER;
             case GOOGLE_DOC, TEXT, PDF -> LucideIcon.FILE_TEXT;
@@ -78,6 +81,9 @@ public final class UiStyles {
     }
 
     public static Color iconColorFor(DriveItem item) {
+        if (item.mimeType().isShortcut()) {
+            return Color.web("#0284c7");
+        }
         return switch (item.mimeType().category()) {
             case FOLDER -> Color.web("#2563eb");
             case GOOGLE_DOC -> Color.web("#1d4ed8");
@@ -94,6 +100,9 @@ public final class UiStyles {
     }
 
     public static String formatType(DriveItem item) {
+        if (item.mimeType().isShortcut()) {
+            return "Skrót";
+        }
         return switch (item.mimeType().category()) {
             case FOLDER -> "Folder";
             case GOOGLE_DOC -> "Dokument Google";

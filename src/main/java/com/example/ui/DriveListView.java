@@ -61,6 +61,7 @@ public final class DriveListView implements DriveItemsView {
     private final Consumer<DriveItem> onDownload;
     private final BiConsumer<GoogleWorkspaceDoc, MimeType> onExportWorkspaceDoc;
     private final Consumer<DriveItem> onMove;
+    private final Consumer<DriveItem> onCreateShortcut;
     private final Consumer<DriveItem> onCopy;
     private final Consumer<DriveItem> onDuplicate;
     private final Consumer<DriveItem> onCut;
@@ -92,6 +93,7 @@ public final class DriveListView implements DriveItemsView {
             Runnable onUploadFolder,
             Runnable onNewFolder,
             Consumer<DriveItem> onMove,
+            Consumer<DriveItem> onCreateShortcut,
             Consumer<DriveItem> onCopy,
             Consumer<DriveItem> onDuplicate,
             Consumer<DriveItem> onCut,
@@ -117,6 +119,7 @@ public final class DriveListView implements DriveItemsView {
         this.onDownload = onDownload;
         this.onExportWorkspaceDoc = onExportWorkspaceDoc;
         this.onMove = onMove;
+        this.onCreateShortcut = onCreateShortcut;
         this.onCopy = onCopy;
         this.onDuplicate = onDuplicate;
         this.onCut = onCut;
@@ -583,6 +586,10 @@ public final class DriveListView implements DriveItemsView {
                 LucideIcon.FOLDER_INPUT.create(14, Color.web("#2563eb"), 1.6));
         moveItem.setOnAction(e -> onMove.accept(item));
 
+        MenuItem shortcutItem = new MenuItem("Utwórz skrót w...",
+                LucideIcon.LINK.create(14, Color.web("#0284c7"), 1.6));
+        shortcutItem.setOnAction(e -> onCreateShortcut.accept(item));
+
         if (!item.isNavigable()) {
             MenuItem copyItem = new MenuItem("Kopiuj (Ctrl+C)", LucideIcon.COPY.create(14, Color.web("#334155"), 1.6));
             copyItem.setOnAction(e -> onCopy.accept(item));
@@ -591,9 +598,9 @@ public final class DriveListView implements DriveItemsView {
                     LucideIcon.COPY.create(14, Color.web("#2563eb"), 1.6));
             duplicateItem.setOnAction(e -> onDuplicate.accept(item));
 
-            menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem, copyItem, duplicateItem);
+            menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem, shortcutItem, copyItem, duplicateItem);
         } else {
-            menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem);
+            menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem, shortcutItem);
         }
 
         MenuItem cutItem = new MenuItem("Wytnij (Ctrl+X)", LucideIcon.SCISSORS.create(14, Color.web("#334155"), 1.6));

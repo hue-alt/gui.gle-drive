@@ -197,6 +197,36 @@ public class GoogleDriveGateway implements DriveGateway {
     }
 
     @Override
+    public DriveItem createShortcut(
+            AccountId accountId,
+            ItemId targetItemId,
+            ItemId targetParentId,
+            String shortcutName) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(targetItemId, "targetItemId must not be null");
+        Objects.requireNonNull(targetParentId, "targetParentId must not be null");
+        if (shortcutName == null || shortcutName.isBlank()) {
+            throw new IllegalArgumentException("Shortcut name must not be blank");
+        }
+        Drive drive = clientProvider.apply(accountId);
+        File metadata = new File()
+                .setName(shortcutName)
+                .setMimeType(GoogleDriveMapper.SHORTCUT_MIME_TYPE)
+                .setParents(List.of(targetParentId.value()))
+                .setShortcutDetails(new File.ShortcutDetails().setTargetId(targetItemId.value()));
+        try {
+            File created = drive.files().create(metadata)
+                    .setSupportsAllDrives(true)
+                    .setFields(FILE_FIELDS)
+                    .execute();
+            return GoogleDriveMapper.toDriveItem(accountId, created);
+        } catch (IOException e) {
+            throw new DriveSyncException(
+                    "Failed to create shortcut to item " + targetItemId.value() + " on Google Drive", e);
+        }
+    }
+
+    @Override
     public DriveItem uploadFile(
             AccountId accountId,
             ItemId parentId,

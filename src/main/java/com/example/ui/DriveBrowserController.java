@@ -531,6 +531,36 @@ public final class DriveBrowserController {
                 .ifPresent(targetFolderId -> moveItem(item.id(), targetFolderId));
     }
 
+    public void promptCreateShortcut(DriveItem item) {
+        if (!canInteract() || isInTrash() || item == null || item.trashed()) {
+            return;
+        }
+        MoveItemDialog.showForShortcut(item, allItemsById, folderIds)
+                .ifPresent(targetFolderId -> createShortcut(item, targetFolderId));
+    }
+
+    private void createShortcut(DriveItem targetItem, ItemId targetFolderId) {
+        String targetName = DriveHierarchy.folderDisplayName(targetFolderId, allItemsById);
+        setBusy(true, "Tworzenie skrótu \"" + targetItem.name() + "\" w \"" + targetName + "\"...");
+        executor.submit(() -> {
+            try {
+                DriveItem shortcut = driveGateway.createShortcut(
+                        accountId, targetItem.id(), targetFolderId, targetItem.name());
+                Platform.runLater(() -> {
+                    allItemsById.put(shortcut.id(), shortcut);
+                    refreshCurrentView();
+                    if (isInMyDrive() && targetFolderId.equals(session.getCurrentFolderId())) {
+                        activeView.selectItemById(shortcut.id());
+                    }
+                    setBusy(false, "Utworzono skrót \"" + shortcut.name() + "\" w \"" + targetName + "\"");
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> setBusy(
+                        false, "Błąd podczas tworzenia skrótu \"" + targetItem.name() + "\": " + e.getMessage()));
+            }
+        });
+    }
+
     public void copyItemToClipboard(DriveItem item) {
         if (!canInteract() || isInTrash() || item == null) {
             return;
