@@ -531,6 +531,36 @@ public final class DriveBrowserController {
                 .ifPresent(targetFolderId -> moveItem(item.id(), targetFolderId));
     }
 
+    public void promptCreateShortcut(DriveItem item) {
+        if (!canInteract() || isInTrash() || item == null || item.trashed()) {
+            return;
+        }
+        MoveItemDialog.showForShortcut(item, allItemsById, folderIds)
+                .ifPresent(targetFolderId -> createShortcut(item, targetFolderId));
+    }
+
+    private void createShortcut(DriveItem targetItem, ItemId targetFolderId) {
+        String targetName = DriveHierarchy.folderDisplayName(targetFolderId, allItemsById);
+        setBusy(true, "Tworzenie skrótu \"" + targetItem.name() + "\" w \"" + targetName + "\"...");
+        executor.submit(() -> {
+            try {
+                DriveItem shortcut = driveGateway.createShortcut(
+                        accountId, targetItem.id(), targetFolderId, targetItem.name());
+                Platform.runLater(() -> {
+                    allItemsById.put(shortcut.id(), shortcut);
+                    refreshCurrentView();
+                    if (isInMyDrive() && targetFolderId.equals(session.getCurrentFolderId())) {
+                        activeView.selectItemById(shortcut.id());
+                    }
+                    setBusy(false, "Utworzono skrót \"" + shortcut.name() + "\" w \"" + targetName + "\"");
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> setBusy(
+                        false, "Błąd podczas tworzenia skrótu \"" + targetItem.name() + "\": " + e.getMessage()));
+            }
+        });
+    }
+
     public void copyItemToClipboard(DriveItem item) {
         if (!canInteract() || isInTrash() || item == null) {
             return;
@@ -999,11 +1029,88 @@ public final class DriveBrowserController {
         });
     }
 
+    public void changeFolderColor(DriveItem item, String folderColorRgb) {
+        if (!canInteract() || isInTrash() || !(item instanceof DriveFolder original) || original.trashed()) {
+            return;
+        }
+        DriveItem stored = allItemsById.getOrDefault(original.id(), original);
+        DriveFolder current = (stored instanceof DriveFolder f) ? f : original;
+
+        allItemsById.put(current.id(), DriveHierarchy.withFolderColor(current, folderColorRgb));
+        refreshCurrentView();
+        activeView.selectItemById(current.id());
+        statusBarView.setBusy(true, "Zmienianie koloru folderu \"" + current.name() + "\"...");
+
+        executor.submit(() -> {
+            try {
+                DriveItem updated = driveGateway.setFolderColor(accountId, current.id(), folderColorRgb);
+                Platform.runLater(() -> {
+                    allItemsById.put(updated.id(), updated);
+                    refreshCurrentView();
+                    activeView.selectItemById(updated.id());
+                    statusBarView.setBusy(
+                            !inFlightMoves.isEmpty() || isBusy,
+                            "Zmieniono kolor folderu: " + updated.name());
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    allItemsById.put(current.id(), current);
+                    refreshCurrentView();
+                    activeView.selectItemById(current.id());
+                    statusBarView.setBusy(
+                            !inFlightMoves.isEmpty() || isBusy,
+                            "Błąd podczas zmiany koloru folderu \"" + current.name() + "\": " + e.getMessage());
+                });
+            }
+        });
+    }
+
     public void promptRename(DriveItem item) {
         if (!canInteract() || isInTrash() || item == null) {
             return;
         }
         DriveDialogs.showRenameDialog(item).ifPresent(newName -> renameItem(item, newName));
+    }
+
+    public void promptEditDescription(DriveItem item) {
+        if (!canInteract() || isInTrash() || item == null || item.trashed()) {
+            return;
+        }
+        DriveItem current = allItemsById.getOrDefault(item.id(), item);
+        DriveDialogs.showDescriptionDialog(current)
+                .ifPresent(newDescription -> updateItemDescription(current, newDescription));
+    }
+
+    private void updateItemDescription(DriveItem current, String newDescription) {
+        String normalized = newDescription == null ? "" : newDescription.trim();
+        allItemsById.put(current.id(), DriveHierarchy.withDescription(current, normalized));
+        refreshCurrentView();
+        activeView.selectItemById(current.id());
+        statusBarView.setBusy(true, "Zapisywanie opisu dla \"" + current.name() + "\"...");
+
+        executor.submit(() -> {
+            try {
+                DriveItem updated = driveGateway.updateDescription(accountId, current.id(), normalized);
+                Platform.runLater(() -> {
+                    allItemsById.put(updated.id(), updated);
+                    refreshCurrentView();
+                    activeView.selectItemById(updated.id());
+                    String msg = normalized.isEmpty()
+                            ? "Usunięto opis: " + updated.name()
+                            : "Zapisano opis: " + updated.name();
+                    statusBarView.setBusy(!inFlightMoves.isEmpty() || isBusy, msg);
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    allItemsById.put(current.id(), current);
+                    refreshCurrentView();
+                    activeView.selectItemById(current.id());
+                    statusBarView.setBusy(
+                            !inFlightMoves.isEmpty() || isBusy,
+                            "Błąd podczas zapisywania opisu \"" + current.name() + "\": " + e.getMessage());
+                });
+            }
+        });
     }
 
     public void promptMoveToTrash(DriveItem item) {

@@ -47,32 +47,67 @@ public final class MoveItemDialog {
             DriveItem itemToMove,
             Map<ItemId, DriveItem> allItemsById,
             Set<ItemId> knownFolderIds) {
+        return showFolderPicker(
+                itemToMove,
+                allItemsById,
+                knownFolderIds,
+                "Przenieś do...",
+                "Przenieś: " + itemToMove.name(),
+                "Przenieś",
+                "Wskazówka: możesz też przeciągać pliki na kafelki folderów lub pasek ścieżki.",
+                false);
+    }
+
+    public static Optional<ItemId> showForShortcut(
+            DriveItem targetItem,
+            Map<ItemId, DriveItem> allItemsById,
+            Set<ItemId> knownFolderIds) {
+        return showFolderPicker(
+                targetItem,
+                allItemsById,
+                knownFolderIds,
+                "Utwórz skrót w...",
+                "Utwórz skrót do: " + targetItem.name(),
+                "Utwórz skrót",
+                "Wybierz folder w Moim dysku, w którym zostanie utworzony skrót.",
+                true);
+    }
+
+    private static Optional<ItemId> showFolderPicker(
+            DriveItem itemToMove,
+            Map<ItemId, DriveItem> allItemsById,
+            Set<ItemId> knownFolderIds,
+            String dialogTitle,
+            String headerText,
+            String confirmButtonLabel,
+            String hintText,
+            boolean allowAnyFolder) {
         ItemId currentParentId = DriveHierarchy.effectiveParentId(itemToMove, knownFolderIds);
         Map<ItemId, List<DriveItem>> childrenByParent = DriveHierarchy.buildChildFoldersMap(allItemsById,
                 knownFolderIds);
 
         List<FolderChoice> allValidChoices = new ArrayList<>();
         TreeItem<FolderChoice> rootTreeItem = buildTree(
-                itemToMove, currentParentId, allItemsById, knownFolderIds, childrenByParent, allValidChoices);
+                itemToMove, currentParentId, allItemsById, knownFolderIds, childrenByParent, allValidChoices, allowAnyFolder);
         expandPathTo(rootTreeItem, currentParentId);
 
         Dialog<ItemId> dialog = new Dialog<>();
-        dialog.setTitle("Przenieś do...");
+        dialog.setTitle(dialogTitle);
         dialog.setResizable(true);
         URL stylesheet = MoveItemDialog.class.getResource("/styles/app.css");
         if (stylesheet != null) {
             dialog.getDialogPane().getStylesheets().add(stylesheet.toExternalForm());
         }
 
-        ButtonType moveButtonType = new ButtonType("Przenieś", ButtonBar.ButtonData.OK_DONE);
+        ButtonType moveButtonType = new ButtonType(confirmButtonLabel, ButtonBar.ButtonData.OK_DONE);
         ButtonType cancelButtonType = new ButtonType("Anuluj", ButtonBar.ButtonData.CANCEL_CLOSE);
         dialog.getDialogPane().getButtonTypes().addAll(moveButtonType, cancelButtonType);
         dialog.getDialogPane().setPrefWidth(460);
         dialog.getDialogPane().setPrefHeight(480);
 
-        // Header showing what is being moved and from where
+        // Header showing what is being moved/linked and from where
         Node itemIcon = UiStyles.iconFor(itemToMove).create(20, UiStyles.iconColorFor(itemToMove), 1.4);
-        Label titleLabel = new Label("Przenieś: " + itemToMove.name());
+        Label titleLabel = new Label(headerText);
         titleLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #0f172a;");
         Label currentPathLabel = new Label(
                 "Obecna lokalizacja: " + DriveHierarchy.formatFolderPath(currentParentId, allItemsById));
@@ -155,7 +190,7 @@ public final class MoveItemDialog {
         StackPane pickerPane = new StackPane(treeView, listView);
         VBox.setVgrow(pickerPane, Priority.ALWAYS);
 
-        Label hintLabel = new Label("Wskazówka: możesz też przeciągać pliki na kafelki folderów lub pasek ścieżki.");
+        Label hintLabel = new Label(hintText);
         hintLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #64748b;");
 
         VBox content = new VBox(10, header, searchBox, pickerPane, hintLabel);
@@ -289,8 +324,9 @@ public final class MoveItemDialog {
             Map<ItemId, DriveItem> allItemsById,
             Set<ItemId> knownFolderIds,
             Map<ItemId, List<DriveItem>> childrenByParent,
-            List<FolderChoice> validOut) {
-        boolean rootValid = DriveHierarchy.canMove(itemToMove, ItemId.root(), allItemsById, knownFolderIds);
+            List<FolderChoice> validOut,
+            boolean allowAnyFolder) {
+        boolean rootValid = allowAnyFolder || DriveHierarchy.canMove(itemToMove, ItemId.root(), allItemsById, knownFolderIds);
         FolderChoice rootChoice = new FolderChoice(
                 ItemId.root(),
                 DriveHierarchy.ROOT_LABEL,
@@ -303,7 +339,7 @@ public final class MoveItemDialog {
         TreeItem<FolderChoice> rootNode = new TreeItem<>(rootChoice);
         rootNode.setExpanded(true);
         appendChildren(rootNode, ItemId.root(), DriveHierarchy.ROOT_LABEL, itemToMove, currentParentId,
-                allItemsById, knownFolderIds, childrenByParent, validOut);
+                allItemsById, knownFolderIds, childrenByParent, validOut, allowAnyFolder);
         return rootNode;
     }
 
@@ -316,16 +352,17 @@ public final class MoveItemDialog {
             Map<ItemId, DriveItem> allItemsById,
             Set<ItemId> knownFolderIds,
             Map<ItemId, List<DriveItem>> childrenByParent,
-            List<FolderChoice> validOut) {
+            List<FolderChoice> validOut,
+            boolean allowAnyFolder) {
         List<DriveItem> children = childrenByParent.getOrDefault(parentId, List.of());
         for (DriveItem folder : children) {
             // Skip the folder being moved (and its entire subtree) so cycles cannot be
             // picked.
-            if (itemToMove.isNavigable() && folder.id().equals(itemToMove.id())) {
+            if (!allowAnyFolder && itemToMove.isNavigable() && folder.id().equals(itemToMove.id())) {
                 continue;
             }
             String fullPath = parentPath + " / " + folder.name();
-            boolean valid = DriveHierarchy.canMove(itemToMove, folder.id(), allItemsById, knownFolderIds);
+            boolean valid = allowAnyFolder || DriveHierarchy.canMove(itemToMove, folder.id(), allItemsById, knownFolderIds);
             FolderChoice choice = new FolderChoice(
                     folder.id(),
                     folder.name(),
@@ -338,7 +375,7 @@ public final class MoveItemDialog {
             TreeItem<FolderChoice> childNode = new TreeItem<>(choice);
             parentNode.getChildren().add(childNode);
             appendChildren(childNode, folder.id(), fullPath, itemToMove, currentParentId,
-                    allItemsById, knownFolderIds, childrenByParent, validOut);
+                    allItemsById, knownFolderIds, childrenByParent, validOut, allowAnyFolder);
         }
     }
 

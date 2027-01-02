@@ -21,6 +21,7 @@ import java.util.Objects;
 
 public final class GoogleDriveMapper {
     public static final String FOLDER_MIME_TYPE = "application/vnd.google-apps.folder";
+    public static final String SHORTCUT_MIME_TYPE = "application/vnd.google-apps.shortcut";
     private static final String FALLBACK_MIME_TYPE = "application/octet-stream";
 
     private GoogleDriveMapper() {
@@ -41,18 +42,29 @@ public final class GoogleDriveMapper {
         boolean trashed = Boolean.TRUE.equals(file.getTrashed());
         boolean starred = Boolean.TRUE.equals(file.getStarred());
         boolean sharedWithMe = file.getSharedWithMeTime() != null || Boolean.FALSE.equals(file.getOwnedByMe());
+        String description = file.getDescription() != null && !file.getDescription().isBlank()
+                ? file.getDescription()
+                : null;
 
         if (mimeType.isFolder()) {
-            return new DriveFolder(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe);
+            String folderColorRgb = file.getFolderColorRgb() != null && !file.getFolderColorRgb().isBlank()
+                    ? file.getFolderColorRgb().trim()
+                    : null;
+            return new DriveFolder(
+                    id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred,
+                    sharedWithMe, folderColorRgb, description);
         }
         if (mimeType.isGoogleWorkspace()) {
-            return new GoogleWorkspaceDoc(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe);
+            return new GoogleWorkspaceDoc(
+                    id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe, description);
         }
 
         ByteSize size = file.getSize() != null && file.getSize() >= 0
                 ? ByteSize.ofBytes(file.getSize())
                 : ByteSize.unknown();
-        return new CloudFile(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, size, file.getMd5Checksum(), sharedWithMe);
+        return new CloudFile(
+                id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred,
+                size, file.getMd5Checksum(), sharedWithMe, description);
     }
 
     public static AccountProfile toAccountProfile(AccountId accountId, About about, Instant syncedAt) {

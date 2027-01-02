@@ -155,7 +155,15 @@ public enum LucideIcon {
                         "M18 6 6 18",
                         "m6 6 12 12"),
         CHECK(
-                        "M20 6 9 17l-5-5");
+                        "M20 6 9 17l-5-5"),
+        LINK(
+                        "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71",
+                        "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"),
+        PALETTE(
+                        "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"),
+        STICKY_NOTE(
+                        "M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z",
+                        "M15 3v4a2 2 0 0 0 2 2h4");
 
         private static final double VIEWBOX = 24.0;
         private static final double DEFAULT_STROKE_WIDTH = 1.0;

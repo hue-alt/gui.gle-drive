@@ -1,6 +1,7 @@
 package com.example.ui;
 
 import com.example.core.FileDownloadService;
+import com.example.model.DriveFolder;
 import com.example.model.DriveItem;
 import com.example.model.GoogleWorkspaceDoc;
 import com.example.model.ItemId;
@@ -31,6 +32,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -68,16 +70,19 @@ public final class DriveGridView implements DriveItemsView {
     private final BiConsumer<GoogleWorkspaceDoc, MimeType> onExportWorkspaceDoc;
     private final Runnable onNewFolder;
     private final Consumer<DriveItem> onMove;
+    private final Consumer<DriveItem> onCreateShortcut;
     private final Consumer<DriveItem> onCopy;
     private final Consumer<DriveItem> onDuplicate;
     private final Consumer<DriveItem> onCut;
     private final Runnable onPasteHere;
     private final BooleanSupplier canPasteHere;
     private final Consumer<DriveItem> onRename;
+    private final Consumer<DriveItem> onEditDescription;
     private final Consumer<DriveItem> onMoveToTrash;
     private final Consumer<DriveItem> onRestoreFromTrash;
     private final Consumer<DriveItem> onDeletePermanently;
     private final Consumer<DriveItem> onToggleStarred;
+    private final BiConsumer<DriveItem, String> onChangeFolderColor;
     private final BooleanSupplier isTrashView;
     private final BooleanSupplier isMyDriveView;
     private final BooleanSupplier canEmptyTrash;
@@ -101,17 +106,20 @@ public final class DriveGridView implements DriveItemsView {
             Runnable onUploadFolder,
             Runnable onNewFolder,
             Consumer<DriveItem> onMove,
+            Consumer<DriveItem> onCreateShortcut,
             Consumer<DriveItem> onCopy,
             Consumer<DriveItem> onDuplicate,
             Consumer<DriveItem> onCut,
             Runnable onPasteHere,
             BooleanSupplier canPasteHere,
             Consumer<DriveItem> onRename,
+            Consumer<DriveItem> onEditDescription,
             Consumer<DriveItem> onMoveToTrash,
             Consumer<DriveItem> onRestoreFromTrash,
             Consumer<DriveItem> onDeletePermanently,
             Runnable onEmptyTrash,
             Consumer<DriveItem> onToggleStarred,
+            BiConsumer<DriveItem, String> onChangeFolderColor,
             BooleanSupplier isTrashView,
             BooleanSupplier isMyDriveView,
             BooleanSupplier canEmptyTrash,
@@ -127,16 +135,19 @@ public final class DriveGridView implements DriveItemsView {
         this.onExportWorkspaceDoc = onExportWorkspaceDoc;
         this.onNewFolder = onNewFolder;
         this.onMove = onMove;
+        this.onCreateShortcut = onCreateShortcut;
         this.onCopy = onCopy;
         this.onDuplicate = onDuplicate;
         this.onCut = onCut;
         this.onPasteHere = onPasteHere;
         this.canPasteHere = canPasteHere;
         this.onRename = onRename;
+        this.onEditDescription = onEditDescription;
         this.onMoveToTrash = onMoveToTrash;
         this.onRestoreFromTrash = onRestoreFromTrash;
         this.onDeletePermanently = onDeletePermanently;
         this.onToggleStarred = onToggleStarred;
+        this.onChangeFolderColor = onChangeFolderColor;
         this.isTrashView = isTrashView;
         this.isMyDriveView = isMyDriveView;
         this.canEmptyTrash = canEmptyTrash;
@@ -454,7 +465,7 @@ public final class DriveGridView implements DriveItemsView {
 
     private VBox createItemCard(DriveItem item, int index) {
         boolean inTrash = isTrashView.getAsBoolean();
-        Node icon = UiStyles.iconFor(item).create(28, UiStyles.iconColorFor(item), 1.0);
+        Node icon = UiStyles.createItemIcon(item, 28, 1.0);
         Node topNode;
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -629,10 +640,13 @@ public final class DriveGridView implements DriveItemsView {
             e.consume();
         });
 
+        String descriptionLine = (item.description() != null && !item.description().isBlank())
+                ? "\nOpis: " + item.description()
+                : "";
         Tooltip.install(
                 card,
                 new Tooltip(item.name() + "\n" + UiStyles.formatType(item) + sizeText + "\n"
-                        + UiStyles.formatDate(item.modifiedTime()) + hint));
+                        + UiStyles.formatDate(item.modifiedTime()) + descriptionLine + hint));
         return card;
     }
 
@@ -683,6 +697,10 @@ public final class DriveGridView implements DriveItemsView {
                 LucideIcon.FOLDER_INPUT.create(14, Color.web("#2563eb"), 1.6));
         moveItem.setOnAction(e -> onMove.accept(item));
 
+        MenuItem shortcutItem = new MenuItem("Utwórz skrót w...",
+                LucideIcon.LINK.create(14, Color.web("#0284c7"), 1.6));
+        shortcutItem.setOnAction(e -> onCreateShortcut.accept(item));
+
         if (!item.isNavigable()) {
             MenuItem copyItem = new MenuItem("Kopiuj (Ctrl+C)", LucideIcon.COPY.create(14, Color.web("#334155"), 1.6));
             copyItem.setOnAction(e -> onCopy.accept(item));
@@ -691,9 +709,10 @@ public final class DriveGridView implements DriveItemsView {
                     LucideIcon.COPY.create(14, Color.web("#2563eb"), 1.6));
             duplicateItem.setOnAction(e -> onDuplicate.accept(item));
 
-            menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem, copyItem, duplicateItem);
+            menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem, shortcutItem, copyItem, duplicateItem);
         } else {
-            menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem);
+            Menu colorMenu = createFolderColorMenu(item);
+            menu.getItems().addAll(starItem, colorMenu, new SeparatorMenuItem(), moveItem, shortcutItem);
         }
 
         MenuItem cutItem = new MenuItem("Wytnij (Ctrl+X)", LucideIcon.SCISSORS.create(14, Color.web("#334155"), 1.6));
@@ -701,6 +720,12 @@ public final class DriveGridView implements DriveItemsView {
 
         MenuItem renameItem = new MenuItem("Zmień nazwę", LucideIcon.PENCIL.create(14, Color.web("#334155"), 1.6));
         renameItem.setOnAction(e -> onRename.accept(item));
+
+        boolean hasDescription = item.description() != null && !item.description().isBlank();
+        MenuItem descriptionItem = new MenuItem(
+                hasDescription ? "Edytuj opis..." : "Dodaj opis...",
+                LucideIcon.STICKY_NOTE.create(14, Color.web("#0f766e"), 1.6));
+        descriptionItem.setOnAction(e -> onEditDescription.accept(item));
 
         MenuItem trashItem = new MenuItem(
                 "Przenieś do kosza (Delete)",
@@ -712,8 +737,24 @@ public final class DriveGridView implements DriveItemsView {
                 LucideIcon.TRASH_2.create(14, Color.web("#991b1b"), 1.6));
         deletePermanentlyItem.setOnAction(e -> onDeletePermanently.accept(item));
 
-        menu.getItems().addAll(cutItem, renameItem, new SeparatorMenuItem(), trashItem, deletePermanentlyItem);
+        menu.getItems().addAll(
+                cutItem, renameItem, descriptionItem, new SeparatorMenuItem(), trashItem, deletePermanentlyItem);
         return menu;
+    }
+
+    private Menu createFolderColorMenu(DriveItem item) {
+        String currentHex = (item instanceof DriveFolder folder) ? folder.folderColorRgb() : null;
+        Menu colorMenu = new Menu("Kolor folderu", LucideIcon.PALETTE.create(14, UiStyles.iconColorFor(item), 1.6));
+        for (UiStyles.FolderColorChoice choice : UiStyles.FOLDER_COLOR_PALETTE) {
+            boolean isCurrent = currentHex != null && currentHex.equalsIgnoreCase(choice.hex());
+            Circle swatch = new Circle(6, Color.web(choice.hex()));
+            swatch.setStroke(Color.web("#cbd5e1"));
+            swatch.setStrokeWidth(0.8);
+            MenuItem colorItem = new MenuItem(isCurrent ? choice.label() + " ✓" : choice.label(), swatch);
+            colorItem.setOnAction(e -> onChangeFolderColor.accept(item, choice.hex()));
+            colorMenu.getItems().add(colorItem);
+        }
+        return colorMenu;
     }
 
     private ContextMenu createTrashCardContextMenu(DriveItem item) {

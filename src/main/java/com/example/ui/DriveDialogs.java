@@ -3,13 +3,18 @@ package com.example.ui;
 import com.example.core.FileDownloadService;
 import com.example.model.DriveItem;
 import com.example.model.GoogleWorkspaceDoc;
+import javafx.application.Platform;
+import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Dialog;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextInputDialog;
+import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
@@ -65,6 +70,41 @@ public final class DriveDialogs {
         return dialog.showAndWait()
                 .map(String::trim)
                 .filter(newName -> !newName.isEmpty() && !newName.equals(item.name()));
+    }
+
+    public static Optional<String> showDescriptionDialog(DriveItem item) {
+        String existing = item.description() != null ? item.description() : "";
+        Dialog<String> dialog = new Dialog<>();
+        applyStylesheet(dialog);
+        dialog.setTitle(existing.isBlank() ? "Dodaj opis" : "Edytuj opis");
+        dialog.setHeaderText("Opis / notatka: " + item.name());
+        dialog.setResizable(true);
+
+        ButtonType saveButton = new ButtonType("Zapisz", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelButton = new ButtonType("Anuluj", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().addAll(saveButton, cancelButton);
+        dialog.getDialogPane().setPrefWidth(420);
+
+        TextArea textArea = new TextArea(existing);
+        textArea.setPromptText("Wpisz opis lub notatkę dla tego elementu...");
+        textArea.setWrapText(true);
+        textArea.setPrefRowCount(5);
+
+        Label hint = new Label("Pozostaw puste pole, aby usunąć opis.");
+        hint.setStyle("-fx-font-size: 11px; -fx-text-fill: #64748b;");
+
+        VBox content = new VBox(8, textArea, hint);
+        content.setPadding(new Insets(10, 4, 4, 4));
+        dialog.getDialogPane().setContent(content);
+
+        dialog.setResultConverter(button -> button == saveButton ? textArea.getText().trim() : null);
+        dialog.setOnShown(e -> Platform.runLater(() -> {
+            textArea.requestFocus();
+            textArea.positionCaret(textArea.getText().length());
+        }));
+
+        return dialog.showAndWait()
+                .filter(newText -> !newText.equals(existing.trim()));
     }
 
     public static boolean confirmMoveToTrash(DriveItem item) {

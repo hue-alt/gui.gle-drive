@@ -1,6 +1,8 @@
 package com.example.ui;
 
+import com.example.model.DriveFolder;
 import com.example.model.DriveItem;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.input.DataFormat;
 import javafx.scene.input.Dragboard;
@@ -30,6 +32,20 @@ public final class UiStyles {
             "-fx-background-color: #eff6ff; -fx-border-color: #2563eb; -fx-border-width: 1; -fx-border-style: dashed; -fx-border-radius: 10; -fx-background-radius: 10; -fx-cursor: hand;";
     public static final String BREADCRUMB_DROP_TARGET_STYLE =
             "-fx-background-color: #dbeafe; -fx-text-fill: #1d4ed8; -fx-border-color: #2563eb; -fx-border-width: 1.5; -fx-border-style: dashed; -fx-border-radius: 6; -fx-background-radius: 6; -fx-font-weight: 700; -fx-font-size: 13px; -fx-padding: 3 7 3 7;";
+
+    public record FolderColorChoice(String label, String hex) {
+    }
+
+    public static final List<FolderColorChoice> FOLDER_COLOR_PALETTE = List.of(
+            new FolderColorChoice("Szary (domyślny)", "#5f6368"),
+            new FolderColorChoice("Czerwony", "#f83a22"),
+            new FolderColorChoice("Pomarańczowy", "#ff7537"),
+            new FolderColorChoice("Żółty", "#fad165"),
+            new FolderColorChoice("Zielony", "#16a765"),
+            new FolderColorChoice("Miętowy", "#42d692"),
+            new FolderColorChoice("Niebieski", "#4986e7"),
+            new FolderColorChoice("Fioletowy", "#a47ae2"),
+            new FolderColorChoice("Różowy", "#f691b2"));
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
@@ -64,6 +80,9 @@ public final class UiStyles {
     }
 
     public static LucideIcon iconFor(DriveItem item) {
+        if (item.mimeType().isShortcut()) {
+            return LucideIcon.LINK;
+        }
         return switch (item.mimeType().category()) {
             case FOLDER -> LucideIcon.FOLDER;
             case GOOGLE_DOC, TEXT, PDF -> LucideIcon.FILE_TEXT;
@@ -78,6 +97,17 @@ public final class UiStyles {
     }
 
     public static Color iconColorFor(DriveItem item) {
+        if (item instanceof DriveFolder folder
+                && folder.folderColorRgb() != null
+                && !folder.folderColorRgb().isBlank()) {
+            try {
+                return Color.web(folder.folderColorRgb());
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        if (item.mimeType().isShortcut()) {
+            return Color.web("#0284c7");
+        }
         return switch (item.mimeType().category()) {
             case FOLDER -> Color.web("#2563eb");
             case GOOGLE_DOC -> Color.web("#1d4ed8");
@@ -93,7 +123,21 @@ public final class UiStyles {
         };
     }
 
+    public static Node createItemIcon(DriveItem item, double size, double strokeWidth) {
+        Color color = iconColorFor(item);
+        if (item instanceof DriveFolder folder
+                && folder.folderColorRgb() != null
+                && !folder.folderColorRgb().isBlank()) {
+            Color fill = Color.color(color.getRed(), color.getGreen(), color.getBlue(), 0.24);
+            return LucideIcon.FOLDER.createFilled(size, fill, color, strokeWidth);
+        }
+        return iconFor(item).create(size, color, strokeWidth);
+    }
+
     public static String formatType(DriveItem item) {
+        if (item.mimeType().isShortcut()) {
+            return "Skrót";
+        }
         return switch (item.mimeType().category()) {
             case FOLDER -> "Folder";
             case GOOGLE_DOC -> "Dokument Google";

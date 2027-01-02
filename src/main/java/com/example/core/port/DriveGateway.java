@@ -34,6 +34,9 @@ public interface DriveGateway {
     default DriveItem copy(AccountId accountId, ItemId itemId, ItemId targetParentId, String newName) {
         throw new UnsupportedOperationException("copy is not supported by " + getClass().getSimpleName());
     }
+    default DriveItem createShortcut(AccountId accountId, ItemId targetItemId, ItemId targetParentId, String shortcutName) {
+        throw new UnsupportedOperationException("createShortcut is not supported by " + getClass().getSimpleName());
+    }
     default DriveItem uploadFile(
             AccountId accountId,
             ItemId parentId,
@@ -53,6 +56,12 @@ public interface DriveGateway {
     }
     default DriveItem setStarred(AccountId accountId, ItemId itemId, boolean starred) {
         throw new UnsupportedOperationException("setStarred is not supported by " + getClass().getSimpleName());
+    }
+    default DriveItem setFolderColor(AccountId accountId, ItemId folderId, String folderColorRgb) {
+        throw new UnsupportedOperationException("setFolderColor is not supported by " + getClass().getSimpleName());
+    }
+    default DriveItem updateDescription(AccountId accountId, ItemId itemId, String description) {
+        throw new UnsupportedOperationException("updateDescription is not supported by " + getClass().getSimpleName());
     }
     String fetchStartPageToken(AccountId accountId);
     PageChanges fetchChanges(AccountId accountId, String pageToken);
