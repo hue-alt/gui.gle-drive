@@ -227,6 +227,75 @@ public final class DriveFilterCriteria {
         return matches;
     }
 
+    public static List<DriveItem> filterAndSortStarred(
+            Collection<DriveItem> allItems,
+            String searchText,
+            TypeFilter typeFilter,
+            SortOptions sortField,
+            SortDirection sortDirection) {
+        if (allItems == null || allItems.isEmpty()) {
+            return List.of();
+        }
+        String normalizedQuery = normalize(searchText);
+        String[] tokens = normalizedQuery.isEmpty() ? new String[0] : normalizedQuery.split("\\s+");
+        TypeFilter effectiveType = typeFilter != null ? typeFilter : TypeFilter.ALL;
+        SortOptions effectiveSort = sortField != null ? sortField : SortOptions.NAME;
+        SortDirection effectiveDirection = sortDirection != null ? sortDirection : SortDirection.ASC;
+
+        List<DriveItem> result = new ArrayList<>();
+        for (DriveItem item : allItems) {
+            if (item == null || item.trashed() || !item.starred()) {
+                continue;
+            }
+            if (!effectiveType.matches(item)) {
+                continue;
+            }
+            if (tokens.length > 0 && !matchesAllTokens(item.name(), tokens)) {
+                continue;
+            }
+            result.add(item);
+        }
+
+        result.sort(DriveItemComparators.compare(effectiveSort, effectiveDirection));
+        return result;
+    }
+
+    public static List<DriveItem> suggestStarredItems(
+            Collection<DriveItem> allItems,
+            String searchText,
+            TypeFilter typeFilter,
+            int maxSuggestions) {
+        String normalizedQuery = normalize(searchText);
+        if (normalizedQuery.isEmpty() || maxSuggestions <= 0 || allItems == null || allItems.isEmpty()) {
+            return List.of();
+        }
+        String[] tokens = normalizedQuery.split("\\s+");
+        TypeFilter effectiveType = typeFilter != null ? typeFilter : TypeFilter.ALL;
+
+        List<DriveItem> matches = new ArrayList<>();
+        for (DriveItem item : allItems) {
+            if (item == null || item.trashed() || !item.starred()) {
+                continue;
+            }
+            if (!effectiveType.matches(item)) {
+                continue;
+            }
+            if (matchesAllTokens(item.name(), tokens)) {
+                matches.add(item);
+            }
+        }
+
+        matches.sort(Comparator
+                .comparing((DriveItem item) -> !item.name().toLowerCase(Locale.ROOT).startsWith(normalizedQuery))
+                .thenComparing((DriveItem item) -> !item.isNavigable())
+                .thenComparing(DriveItem::name, String.CASE_INSENSITIVE_ORDER));
+
+        if (matches.size() > maxSuggestions) {
+            return new ArrayList<>(matches.subList(0, maxSuggestions));
+        }
+        return matches;
+    }
+
     private static String normalize(String text) {
         return text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
     }

@@ -71,7 +71,9 @@ public final class DriveGridView implements DriveItemsView {
     private final Consumer<DriveItem> onMoveToTrash;
     private final Consumer<DriveItem> onRestoreFromTrash;
     private final Consumer<DriveItem> onDeletePermanently;
+    private final Consumer<DriveItem> onToggleStarred;
     private final BooleanSupplier isTrashView;
+    private final BooleanSupplier isMyDriveView;
     private final BooleanSupplier canEmptyTrash;
     private final BiPredicate<ItemId, ItemId> canDropItemToFolder;
     private final BiConsumer<ItemId, ItemId> onDropItemToFolder;
@@ -101,7 +103,9 @@ public final class DriveGridView implements DriveItemsView {
             Consumer<DriveItem> onRestoreFromTrash,
             Consumer<DriveItem> onDeletePermanently,
             Runnable onEmptyTrash,
+            Consumer<DriveItem> onToggleStarred,
             BooleanSupplier isTrashView,
+            BooleanSupplier isMyDriveView,
             BooleanSupplier canEmptyTrash,
             BiPredicate<ItemId, ItemId> canDropItemToFolder,
             BiConsumer<ItemId, ItemId> onDropItemToFolder,
@@ -122,7 +126,9 @@ public final class DriveGridView implements DriveItemsView {
         this.onMoveToTrash = onMoveToTrash;
         this.onRestoreFromTrash = onRestoreFromTrash;
         this.onDeletePermanently = onDeletePermanently;
+        this.onToggleStarred = onToggleStarred;
         this.isTrashView = isTrashView;
+        this.isMyDriveView = isMyDriveView;
         this.canEmptyTrash = canEmptyTrash;
         this.canDropItemToFolder = canDropItemToFolder;
         this.onDropItemToFolder = onDropItemToFolder;
@@ -184,6 +190,9 @@ public final class DriveGridView implements DriveItemsView {
                 emptyTrashBackgroundItem.setDisable(!canEmptyTrash.getAsBoolean());
                 trashContextMenu.show(gridPane, e.getScreenX(), e.getScreenY());
                 e.consume();
+                return;
+            }
+            if (!isMyDriveView.getAsBoolean()) {
                 return;
             }
             boolean pasteAvailable = canPasteHere.getAsBoolean();
@@ -404,20 +413,58 @@ public final class DriveGridView implements DriveItemsView {
         }
     }
 
+    private Button createStarButton(DriveItem item) {
+        Button starBtn = new Button();
+        starBtn.setFocusTraversable(false);
+        starBtn.setMinSize(22, 22);
+        starBtn.setPrefSize(22, 22);
+        starBtn.setMaxSize(22, 22);
+        starBtn.setStyle("-fx-background-color: transparent; -fx-padding: 0; -fx-cursor: hand;");
+        starBtn.setTooltip(new Tooltip(item.starred() ? "Usuń gwiazdkę" : "Dodaj gwiazdkę"));
+        starBtn.setGraphic(item.starred()
+                ? LucideIcon.STAR.createFilled(15, Color.web("#f59e0b"), Color.web("#d97706"), 1.7)
+                : LucideIcon.STAR.create(15, Color.web("#cbd5e1"), 1.7));
+        starBtn.setOnMouseEntered(e -> {
+            if (!item.starred()) {
+                starBtn.setGraphic(LucideIcon.STAR.create(15, Color.web("#f59e0b"), 1.7));
+            }
+        });
+        starBtn.setOnMouseExited(e -> starBtn.setGraphic(item.starred()
+                ? LucideIcon.STAR.createFilled(15, Color.web("#f59e0b"), Color.web("#d97706"), 1.7)
+                : LucideIcon.STAR.create(15, Color.web("#cbd5e1"), 1.7)));
+        starBtn.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY && canInteract.getAsBoolean()) {
+                onToggleStarred.accept(item);
+            }
+            e.consume();
+        });
+        starBtn.setOnAction(e -> e.consume());
+        return starBtn;
+    }
+
     private VBox createItemCard(DriveItem item, int index) {
+        boolean inTrash = isTrashView.getAsBoolean();
         Node icon = UiStyles.iconFor(item).create(28, UiStyles.iconColorFor(item), 1.0);
         Node topNode;
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
         if (item.isNavigable()) {
-            Region spacer = new Region();
-            HBox.setHgrow(spacer, Priority.ALWAYS);
             Button checkBtn = createFolderCheckButton(index);
             checkButtons.add(checkBtn);
-            HBox topRow = new HBox(icon, spacer, checkBtn);
+            HBox topRow = inTrash
+                    ? new HBox(4, icon, spacer, checkBtn)
+                    : new HBox(4, icon, spacer, createStarButton(item), checkBtn);
             topRow.setAlignment(Pos.TOP_LEFT);
             topNode = topRow;
         } else {
             checkButtons.add(null);
-            topNode = icon;
+            if (inTrash) {
+                topNode = icon;
+            } else {
+                HBox topRow = new HBox(4, icon, spacer, createStarButton(item));
+                topRow.setAlignment(Pos.TOP_LEFT);
+                topNode = topRow;
+            }
         }
 
         Label nameLabel = new Label(item.name());
@@ -460,7 +507,6 @@ public final class DriveGridView implements DriveItemsView {
         card.setOnMouseExited(e -> card.setStyle(
                 cardStyleFor(index == selectedIndex, Objects.equals(cutItemId, item.id()))));
 
-        boolean inTrash = isTrashView.getAsBoolean();
         String hint = inTrash
                 ? "\nElement w koszu • Kliknij PPM, aby przywrócić lub usunąć trwale"
                 : (item.isNavigable()
@@ -591,6 +637,13 @@ public final class DriveGridView implements DriveItemsView {
             openItem.setOnAction(e -> onOpenFile.accept(item));
             menu.getItems().addAll(openItem, new SeparatorMenuItem());
         }
+        MenuItem starItem = new MenuItem(
+                item.starred() ? "Usuń gwiazdkę (Ctrl+S)" : "Dodaj gwiazdkę (Ctrl+S)",
+                item.starred()
+                        ? LucideIcon.STAR.createFilled(14, Color.web("#f59e0b"), Color.web("#d97706"), 1.6)
+                        : LucideIcon.STAR.create(14, Color.web("#d97706"), 1.6));
+        starItem.setOnAction(e -> onToggleStarred.accept(item));
+
         MenuItem moveItem = new MenuItem("Przenieś do...",
                 LucideIcon.FOLDER_INPUT.create(14, Color.web("#2563eb"), 1.6));
         moveItem.setOnAction(e -> onMove.accept(item));
@@ -603,9 +656,9 @@ public final class DriveGridView implements DriveItemsView {
                     LucideIcon.COPY.create(14, Color.web("#2563eb"), 1.6));
             duplicateItem.setOnAction(e -> onDuplicate.accept(item));
 
-            menu.getItems().addAll(moveItem, copyItem, duplicateItem);
+            menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem, copyItem, duplicateItem);
         } else {
-            menu.getItems().add(moveItem);
+            menu.getItems().addAll(starItem, new SeparatorMenuItem(), moveItem);
         }
 
         MenuItem cutItem = new MenuItem("Wytnij (Ctrl+X)", LucideIcon.SCISSORS.create(14, Color.web("#334155"), 1.6));

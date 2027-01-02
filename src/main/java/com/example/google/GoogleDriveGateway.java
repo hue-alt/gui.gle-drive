@@ -328,6 +328,24 @@ public class GoogleDriveGateway implements DriveGateway {
     }
 
     @Override
+    public DriveItem setStarred(AccountId accountId, ItemId itemId, boolean starred) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        File metadata = new File().setStarred(starred);
+        try {
+            File updated = drive.files().update(itemId.value(), metadata)
+                    .setSupportsAllDrives(true)
+                    .setFields(FILE_FIELDS)
+                    .execute();
+            return GoogleDriveMapper.toDriveItem(accountId, updated);
+        } catch (IOException e) {
+            throw new DriveSyncException(
+                    "Failed to update starred state for item " + itemId.value() + " on Google Drive", e);
+        }
+    }
+
+    @Override
     public String fetchStartPageToken(AccountId accountId) {
         Objects.requireNonNull(accountId, "accountId must not be null");
         Drive drive = clientProvider.apply(accountId);
