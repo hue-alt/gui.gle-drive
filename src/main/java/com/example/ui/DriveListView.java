@@ -534,7 +534,11 @@ public final class DriveListView implements DriveItemsView {
         if (item.isNavigable()) {
             MenuItem openItem = new MenuItem("Otwórz", LucideIcon.FOLDER.create(14, Color.web("#2563eb"), 1.6));
             openItem.setOnAction(e -> onEnterFolder.accept(item.id()));
-            menu.getItems().addAll(openItem, new SeparatorMenuItem());
+            MenuItem downloadZipItem = new MenuItem(
+                    "Pobierz jako ZIP... (Ctrl+Shift+D)",
+                    LucideIcon.DOWNLOAD.create(14, Color.web("#2563eb"), 1.6));
+            downloadZipItem.setOnAction(e -> onDownload.accept(item));
+            menu.getItems().addAll(openItem, downloadZipItem, new SeparatorMenuItem());
         } else {
             MenuItem openItem = new MenuItem("Otwórz", LucideIcon.FILE.create(14, Color.web("#2563eb"), 1.6));
             openItem.setOnAction(e -> onOpenFile.accept(item));

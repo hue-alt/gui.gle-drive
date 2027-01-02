@@ -337,6 +337,7 @@ public final class PathBarView {
             boolean hasSelection,
             boolean selectedStarred,
             boolean canDownload,
+            boolean selectedFolder,
             boolean canDuplicate,
             boolean hasTrashItems,
             boolean isBusy) {
@@ -359,6 +360,9 @@ public final class PathBarView {
         uploadMenuButton.setDisable(!isLoggedIn || !inMyDrive || isBusy);
         newFolderButton.setDisable(!isLoggedIn || !inMyDrive || isBusy);
         downloadButton.setDisable(!canDownload || inTrash || isBusy);
+        downloadButton.setTooltip(new Tooltip(selectedFolder
+                ? "Pobierz zaznaczony folder jako ZIP (Ctrl+Shift+D)"
+                : "Pobierz zaznaczony plik na dysk (Ctrl+Shift+D)"));
         starButton.setDisable(!hasSelection || inTrash || isBusy);
         starButton.setGraphic(hasSelection && selectedStarred
                 ? LucideIcon.STAR.createFilled(15, Color.web("#f59e0b"), Color.web("#d97706"), 1.7)

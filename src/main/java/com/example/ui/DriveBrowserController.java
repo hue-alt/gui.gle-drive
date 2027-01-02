@@ -6,6 +6,7 @@ import com.example.core.DriveHierarchy;
 import com.example.core.DriveSection;
 import com.example.core.DriveSession;
 import com.example.core.FileDownloadService;
+import com.example.core.FolderZipDownloadService;
 import com.example.core.LocalUploadPlanner;
 import com.example.core.LocalUploadPlanner.PlannedFile;
 import com.example.core.LocalUploadPlanner.PlannedFolder;
@@ -19,6 +20,7 @@ import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.ByteSize;
 import com.example.model.CloudFile;
+import com.example.model.DriveFolder;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
 import com.example.opener.ExternalAppLauncher;
@@ -65,6 +67,7 @@ public final class DriveBrowserController {
     private final DriveClipboard clipboard = new DriveClipboard();
     private final LocalFileMaterializer fileMaterializer;
     private final FileDownloadService fileDownloadService;
+    private final FolderZipDownloadService folderZipDownloadService;
     private final ExternalAppLauncher appLauncher;
 
     private DriveSession session;
@@ -93,6 +96,7 @@ public final class DriveBrowserController {
         this.sharedSession = new DriveSession(accountId);
         this.fileMaterializer = new LocalFileMaterializer(driveGateway, Path.of(".cache", "opened"));
         this.fileDownloadService = new FileDownloadService(driveGateway);
+        this.folderZipDownloadService = new FolderZipDownloadService(driveGateway, this.fileDownloadService);
         this.appLauncher = new ExternalAppLauncher();
     }
 
@@ -496,12 +500,14 @@ public final class DriveBrowserController {
         boolean hasSelection = selected != null;
         DriveSection section = session.getActiveSection();
         boolean selectedStarred = hasSelection && selected.starred();
-        boolean canDownload = section != DriveSection.TRASH && hasSelection && selected.isSupportingDownloads()
-                && !selected.trashed();
+        boolean selectedFolder = hasSelection && selected.isNavigable();
+        boolean canDownload = section != DriveSection.TRASH && hasSelection && !selected.trashed()
+                && (selected.isSupportingDownloads() || selectedFolder);
         boolean canDuplicate = section != DriveSection.TRASH && hasSelection && !selected.isNavigable()
                 && !selected.trashed();
         pathBarView.updateActionButtonsState(
-                isLoggedIn, section, hasSelection, selectedStarred, canDownload, canDuplicate, hasTrashItems(), isBusy);
+                isLoggedIn, section, hasSelection, selectedStarred, canDownload, selectedFolder,
+                canDuplicate, hasTrashItems(), isBusy);
     }
 
     public boolean canMoveById(ItemId itemId, ItemId targetFolderId) {
@@ -664,19 +670,112 @@ public final class DriveBrowserController {
         if (!canInteract() || isInTrash() || item == null || item.trashed()) {
             return;
         }
-        if (!(item instanceof CloudFile cloudFile)) {
-            statusBarView.setStatus("Pobieranie bezpośrednie jest dostępne tylko dla plików binarnych.");
-            return;
-        }
         Window owner = contentHost != null && contentHost.getScene() != null
                 ? contentHost.getScene().getWindow()
                 : null;
-        DriveDialogs.showSaveFileDialog(owner, lastDownloadDirectory, cloudFile.name()).ifPresent(targetPath -> {
-            Path parentDir = targetPath.getParent();
-            if (parentDir != null) {
-                lastDownloadDirectory = parentDir;
+        if (item instanceof CloudFile cloudFile) {
+            DriveDialogs.showSaveFileDialog(owner, lastDownloadDirectory, cloudFile.name()).ifPresent(targetPath -> {
+                Path parentDir = targetPath.getParent();
+                if (parentDir != null) {
+                    lastDownloadDirectory = parentDir;
+                }
+                downloadCloudFile(cloudFile, targetPath);
+            });
+            return;
+        }
+        if (item instanceof DriveFolder folder) {
+            DriveDialogs.showSaveFileDialog(owner, lastDownloadDirectory, folder.name() + ".zip")
+                    .ifPresent(targetZipPath -> {
+                        Path parentDir = targetZipPath.getParent();
+                        if (parentDir != null) {
+                            lastDownloadDirectory = parentDir;
+                        }
+                        downloadFolderAsZip(folder, targetZipPath);
+                    });
+            return;
+        }
+        statusBarView.setStatus("Pobieranie bezpośrednie jest dostępne tylko dla plików binarnych i folderów.");
+    }
+
+    private void downloadFolderAsZip(DriveFolder folder, Path targetZipPath) {
+        Map<ItemId, DriveItem> itemsSnapshot = Map.copyOf(allItemsById);
+        String startMessage = "Przygotowywanie archiwum ZIP dla folderu \"" + folder.name() + "\"...";
+        setBusy(true, startMessage);
+        statusBarView.setUploadProgress(ProgressBar.INDETERMINATE_PROGRESS, startMessage);
+
+        AtomicInteger lastPercent = new AtomicInteger(-1);
+        AtomicLong lastUpdateNanos = new AtomicLong(0L);
+
+        executor.submit(() -> {
+            try {
+                FolderZipDownloadService.FolderZipResult result = folderZipDownloadService.downloadFolderAsZip(
+                        accountId,
+                        folder,
+                        itemsSnapshot,
+                        targetZipPath,
+                        (completedFiles, totalFiles, currentFileName, downloadedBytes, totalKnownBytes) -> {
+                            long now = System.nanoTime();
+                            boolean enoughTimePassed = (now - lastUpdateNanos.get()) >= 50_000_000L;
+                            double ratio;
+                            if (totalKnownBytes > 0) {
+                                ratio = Math.max(0.0, Math.min(1.0, (double) downloadedBytes / totalKnownBytes));
+                            } else if (totalFiles > 0) {
+                                ratio = Math.max(0.0, Math.min(1.0, (double) completedFiles / totalFiles));
+                            } else {
+                                ratio = ProgressBar.INDETERMINATE_PROGRESS;
+                            }
+                            int percent = ratio >= 0.0 ? (int) Math.round(ratio * 100.0) : -1;
+                            boolean isFinal = totalFiles > 0 && completedFiles >= totalFiles;
+                            boolean percentChanged = percent != lastPercent.get();
+                            if (!isFinal && (!percentChanged || !enoughTimePassed)) {
+                                return;
+                            }
+                            lastPercent.set(percent);
+                            lastUpdateNanos.set(now);
+
+                            int currentNumber = Math.min(completedFiles + 1, Math.max(1, totalFiles));
+                            String msg;
+                            if (totalFiles == 0) {
+                                msg = "Pakowanie pustego folderu \"" + folder.name() + "\"...";
+                            } else if (isFinal) {
+                                msg = "Finalizowanie archiwum ZIP \"" + targetZipPath.getFileName() + "\"...";
+                            } else {
+                                msg = "Pobieranie i pakowanie (" + currentNumber + "/" + totalFiles + "): \""
+                                        + currentFileName + "\"...";
+                            }
+                            Platform.runLater(() -> statusBarView.setUploadProgress(ratio, msg));
+                        });
+
+                String zipSize = ByteSize.ofBytes(result.zipSizeBytes()).formatted();
+                String skippedNote = result.skippedItems().isEmpty()
+                        ? ""
+                        : ", pominięto: " + result.skippedItems().size();
+                String summary;
+                if (result.packedFiles() == 0) {
+                    summary = "Pobrano folder \"" + folder.name() + "\" jako ZIP ("
+                            + formatPolishCount(result.packedFolders(), "folder", "foldery", "folderów")
+                            + ", " + zipSize + skippedNote + ") → " + result.targetZipPath().getFileName();
+                } else {
+                    summary = "Pobrano folder \"" + folder.name() + "\" jako ZIP ("
+                            + formatPolishCount(result.packedFiles(), "plik", "pliki", "plików")
+                            + ", " + zipSize + skippedNote + ") → " + result.targetZipPath().getFileName();
+                }
+                Platform.runLater(() -> {
+                    statusBarView.hideUploadProgress();
+                    setBusy(false, summary);
+                });
+            } catch (ChecksumMismatchException e) {
+                Platform.runLater(() -> {
+                    statusBarView.hideUploadProgress();
+                    setBusy(false, "Błąd weryfikacji MD5 dla \"" + e.fileName() + "\" — archiwum ZIP nie zostało zapisane.");
+                    DriveDialogs.showChecksumMismatchError(e.fileName(), e.expectedMd5(), e.actualMd5());
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    statusBarView.hideUploadProgress();
+                    setBusy(false, "Błąd podczas pobierania folderu \"" + folder.name() + "\": " + e.getMessage());
+                });
             }
-            downloadCloudFile(cloudFile, targetPath);
         });
     }
 
