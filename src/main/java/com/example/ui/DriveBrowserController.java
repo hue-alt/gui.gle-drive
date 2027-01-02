@@ -22,6 +22,7 @@ import com.example.model.ByteSize;
 import com.example.model.CloudFile;
 import com.example.model.DriveFolder;
 import com.example.model.DriveItem;
+import com.example.model.DriveItemDetails;
 import com.example.model.GoogleWorkspaceDoc;
 import com.example.model.ItemId;
 import com.example.model.ItemLinks;
@@ -92,6 +93,8 @@ public final class DriveBrowserController {
     private Label dropOverlayLabel;
     private DriveItemsView activeView;
     private StatusBarView statusBarView;
+    private ItemDetailsPanel detailsPanel;
+    private ItemId detailsItemId;
 
     public DriveBrowserController(AccountId accountId, GoogleAuthService authService, DriveGateway driveGateway) {
         this.accountId = accountId;
@@ -112,7 +115,8 @@ public final class DriveBrowserController {
             DriveGridView gridView,
             DriveListView listView,
             StackPane contentHost,
-            StatusBarView statusBarView) {
+            StatusBarView statusBarView,
+            ItemDetailsPanel detailsPanel) {
         this.topBarView = topBarView;
         this.pathBarView = pathBarView;
         this.filterToolbarView = filterToolbarView;
@@ -121,6 +125,7 @@ public final class DriveBrowserController {
         this.contentHost = contentHost;
         this.activeView = gridView;
         this.statusBarView = statusBarView;
+        this.detailsPanel = detailsPanel;
 
         dropOverlayLabel = new Label("");
         dropOverlayLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: 700; -fx-text-fill: #1d4ed8;");
@@ -516,6 +521,78 @@ public final class DriveBrowserController {
         pathBarView.updateActionButtonsState(
                 isLoggedIn, section, hasSelection, selectedStarred, canDownload, selectedFolder,
                 selectedExportableDoc, canDuplicate, hasTrashItems(), isBusy);
+        if (detailsPanel != null && detailsPanel.isVisible()) {
+            if (!isLoggedIn || selected == null) {
+                detailsItemId = null;
+                detailsPanel.showEmpty();
+            } else if (!selected.id().equals(detailsItemId)) {
+                loadItemDetailsIntoPanel(selected);
+            }
+        }
+    }
+
+    public void toggleDetailsPanel() {
+        if (!isLoggedIn || detailsPanel == null) {
+            return;
+        }
+        if (detailsPanel.isVisible()) {
+            closeDetailsPanel();
+        } else {
+            showItemDetails(getSelectedItem());
+        }
+    }
+
+    public void showItemDetails(DriveItem item) {
+        if (!isLoggedIn || detailsPanel == null) {
+            return;
+        }
+        detailsPanel.setVisible(true);
+        pathBarView.setDetailsPanelOpen(true);
+        if (item == null) {
+            detailsItemId = null;
+            detailsPanel.showEmpty();
+            return;
+        }
+        loadItemDetailsIntoPanel(item);
+    }
+
+    public void closeDetailsPanel() {
+        if (detailsPanel == null) {
+            return;
+        }
+        detailsPanel.setVisible(false);
+        detailsItemId = null;
+        if (pathBarView != null) {
+            pathBarView.setDetailsPanelOpen(false);
+        }
+    }
+
+    private void loadItemDetailsIntoPanel(DriveItem item) {
+        DriveItem current = allItemsById.getOrDefault(item.id(), item);
+        detailsItemId = current.id();
+        String parentPath = formatItemParentPath(current);
+        String fullPath = (parentPath != null && !parentPath.isBlank())
+                ? parentPath + " / " + current.name()
+                : current.name();
+        detailsPanel.showItemPreview(current, fullPath);
+
+        ItemId requestedId = current.id();
+        executor.submit(() -> {
+            try {
+                DriveItemDetails details = driveGateway.fetchItemDetails(accountId, requestedId);
+                Platform.runLater(() -> {
+                    if (detailsPanel != null && detailsPanel.isVisible() && requestedId.equals(detailsItemId)) {
+                        detailsPanel.applyDetails(current, details);
+                    }
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> {
+                    if (detailsPanel != null && detailsPanel.isVisible() && requestedId.equals(detailsItemId)) {
+                        detailsPanel.showDetailsError(current, e.getMessage());
+                    }
+                });
+            }
+        });
     }
 
     public boolean canMoveById(ItemId itemId, ItemId targetFolderId) {
@@ -579,6 +656,9 @@ public final class DriveBrowserController {
                 driveGateway,
                 executor,
                 () -> copyItemLink(current));
+        if (detailsPanel != null && detailsPanel.isVisible() && current.id().equals(detailsItemId)) {
+            loadItemDetailsIntoPanel(current);
+        }
     }
 
     public void copyItemLink(DriveItem item) {

@@ -68,6 +68,7 @@ public final class DriveListView implements DriveItemsView {
     private final Consumer<DriveItem> onCopyLink;
     private final Consumer<DriveItem> onCopyDownloadLink;
     private final Consumer<DriveItem> onManagePermissions;
+    private final Consumer<DriveItem> onShowDetails;
     private final Consumer<DriveItem> onCopy;
     private final Consumer<DriveItem> onDuplicate;
     private final Consumer<DriveItem> onCut;
@@ -105,6 +106,7 @@ public final class DriveListView implements DriveItemsView {
             Consumer<DriveItem> onCopyLink,
             Consumer<DriveItem> onCopyDownloadLink,
             Consumer<DriveItem> onManagePermissions,
+            Consumer<DriveItem> onShowDetails,
             Consumer<DriveItem> onCopy,
             Consumer<DriveItem> onDuplicate,
             Consumer<DriveItem> onCut,
@@ -136,6 +138,7 @@ public final class DriveListView implements DriveItemsView {
         this.onCopyLink = onCopyLink;
         this.onCopyDownloadLink = onCopyDownloadLink;
         this.onManagePermissions = onManagePermissions;
+        this.onShowDetails = onShowDetails;
         this.onCopy = onCopy;
         this.onDuplicate = onDuplicate;
         this.onCut = onCut;
@@ -652,6 +655,11 @@ public final class DriveListView implements DriveItemsView {
                 LucideIcon.STICKY_NOTE.create(14, Color.web("#0f766e"), 1.6));
         descriptionItem.setOnAction(e -> onEditDescription.accept(item));
 
+        MenuItem detailsItem = new MenuItem(
+                "Szczegóły",
+                LucideIcon.INFO.create(14, Color.web("#2563eb"), 1.6));
+        detailsItem.setOnAction(e -> onShowDetails.accept(item));
+
         MenuItem trashItem = new MenuItem(
                 "Przenieś do kosza (Delete)",
                 LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
@@ -663,7 +671,7 @@ public final class DriveListView implements DriveItemsView {
         deletePermanentlyItem.setOnAction(e -> onDeletePermanently.accept(item));
 
         menu.getItems().addAll(
-                cutItem, renameItem, descriptionItem, new SeparatorMenuItem(), trashItem, deletePermanentlyItem);
+                cutItem, renameItem, descriptionItem, detailsItem, new SeparatorMenuItem(), trashItem, deletePermanentlyItem);
         return menu;
     }
 
@@ -689,12 +697,17 @@ public final class DriveListView implements DriveItemsView {
                 LucideIcon.ROTATE_CCW.create(14, Color.web("#2563eb"), 1.6));
         restoreItem.setOnAction(e -> onRestoreFromTrash.accept(item));
 
+        MenuItem detailsItem = new MenuItem(
+                "Szczegóły",
+                LucideIcon.INFO.create(14, Color.web("#2563eb"), 1.6));
+        detailsItem.setOnAction(e -> onShowDetails.accept(item));
+
         MenuItem deletePermanentlyItem = new MenuItem(
                 "Usuń trwale (Delete)",
                 LucideIcon.TRASH_2.create(14, Color.web("#dc2626"), 1.6));
         deletePermanentlyItem.setOnAction(e -> onDeletePermanently.accept(item));
 
-        menu.getItems().addAll(restoreItem, new SeparatorMenuItem(), deletePermanentlyItem);
+        menu.getItems().addAll(restoreItem, detailsItem, new SeparatorMenuItem(), deletePermanentlyItem);
         return menu;
     }
 }

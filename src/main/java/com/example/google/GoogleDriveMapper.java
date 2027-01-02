@@ -6,6 +6,7 @@ import com.example.model.ByteSize;
 import com.example.model.CloudFile;
 import com.example.model.DriveFolder;
 import com.example.model.DriveItem;
+import com.example.model.DriveItemDetails;
 import com.example.model.DrivePermission;
 import com.example.model.GoogleWorkspaceDoc;
 import com.example.model.ItemId;
@@ -78,6 +79,56 @@ public final class GoogleDriveMapper {
             return null;
         }
         return link.trim();
+    }
+
+    public static DriveItemDetails toDriveItemDetails(File file, List<DrivePermission> fallbackPermissions) {
+        Objects.requireNonNull(file, "file must not be null");
+        ItemId id = new ItemId(file.getId());
+
+        String ownerDisplayName = null;
+        String ownerEmail = null;
+        List<User> owners = file.getOwners();
+        if (owners != null && !owners.isEmpty()) {
+            User firstOwner = owners.getFirst();
+            if (firstOwner != null) {
+                ownerDisplayName = firstOwner.getDisplayName();
+                ownerEmail = firstOwner.getEmailAddress();
+            }
+        }
+
+        Instant createdTime = file.getCreatedTime() != null
+                ? Instant.ofEpochMilli(file.getCreatedTime().getValue())
+                : null;
+        Instant modifiedTime = file.getModifiedTime() != null
+                ? Instant.ofEpochMilli(file.getModifiedTime().getValue())
+                : null;
+        ByteSize size = file.getSize() != null && file.getSize() >= 0
+                ? ByteSize.ofBytes(file.getSize())
+                : ByteSize.unknown();
+
+        List<DrivePermission> permissions;
+        if (file.getPermissions() != null && !file.getPermissions().isEmpty()) {
+            permissions = file.getPermissions().stream()
+                    .filter(Objects::nonNull)
+                    .map(GoogleDriveMapper::toDrivePermission)
+                    .toList();
+        } else {
+            permissions = fallbackPermissions != null ? List.copyOf(fallbackPermissions) : List.of();
+        }
+
+        return new DriveItemDetails(
+                id,
+                ownerDisplayName,
+                ownerEmail,
+                createdTime,
+                modifiedTime,
+                size,
+                file.getMimeType(),
+                file.getMd5Checksum(),
+                file.getDescription(),
+                file.getWebViewLink(),
+                file.getWebContentLink(),
+                permissions);
     }
 
     public static DrivePermission toDrivePermission(Permission permission) {

@@ -4,6 +4,7 @@ import com.example.core.PageChanges;
 import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
+import com.example.model.DriveItemDetails;
 import com.example.model.DrivePermission;
 import com.example.model.ItemId;
 import com.example.model.ItemLinks;
@@ -94,6 +95,9 @@ public interface DriveGateway {
     }
     default void disablePublicLink(AccountId accountId, ItemId itemId) {
         throw new UnsupportedOperationException("disablePublicLink is not supported by " + getClass().getSimpleName());
+    }
+    default DriveItemDetails fetchItemDetails(AccountId accountId, ItemId itemId) {
+        throw new UnsupportedOperationException("fetchItemDetails is not supported by " + getClass().getSimpleName());
     }
     String fetchStartPageToken(AccountId accountId);
     PageChanges fetchChanges(AccountId accountId, String pageToken);

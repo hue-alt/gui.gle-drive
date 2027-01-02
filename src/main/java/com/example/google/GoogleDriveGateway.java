@@ -7,6 +7,7 @@ import com.example.core.port.DriveGateway;
 import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
+import com.example.model.DriveItemDetails;
 import com.example.model.DrivePermission;
 import com.example.model.ItemId;
 import com.example.model.ItemLinks;
@@ -43,6 +44,7 @@ public class GoogleDriveGateway implements DriveGateway {
     private static final String ABOUT_FIELDS = "user(emailAddress,displayName,photoLink),storageQuota(limit,usage)";
     private static final String PERMISSION_FIELDS = "id,type,role,emailAddress,displayName,domain";
     private static final String PERMISSIONS_LIST_FIELDS = "nextPageToken,permissions(" + PERMISSION_FIELDS + ")";
+    private static final String DETAILS_FIELDS = "id,name,mimeType,size,md5Checksum,createdTime,modifiedTime,description,webViewLink,webContentLink,owners(displayName,emailAddress),permissions(" + PERMISSION_FIELDS + ")";
     private static final String DEFAULT_UPLOAD_MIME_TYPE = "application/octet-stream";
     private static final int PAGE_SIZE = 1000;
 
@@ -581,6 +583,31 @@ public class GoogleDriveGateway implements DriveGateway {
             if (permission.isAnyone() && !permission.id().isBlank()) {
                 removePermission(accountId, itemId, permission.id());
             }
+        }
+    }
+
+    @Override
+    public DriveItemDetails fetchItemDetails(AccountId accountId, ItemId itemId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        try {
+            File file = drive.files().get(itemId.value())
+                    .setSupportsAllDrives(true)
+                    .setFields(DETAILS_FIELDS)
+                    .execute();
+            List<DrivePermission> fallbackPermissions = List.of();
+            if (file.getPermissions() == null || file.getPermissions().isEmpty()) {
+                try {
+                    fallbackPermissions = listPermissions(accountId, itemId);
+                } catch (DriveSyncException ignored) {
+                    // Some shared items do not expose permissions to non-owners.
+                }
+            }
+            return GoogleDriveMapper.toDriveItemDetails(file, fallbackPermissions);
+        } catch (IOException e) {
+            throw new DriveSyncException(
+                    "Failed to fetch details for item " + itemId.value() + " from Google Drive", e);
         }
     }
 
