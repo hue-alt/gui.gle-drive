@@ -156,4 +156,36 @@ class DriveHierarchyTest {
         assertEquals("raport (kopia).pdf",
                 DriveHierarchy.suggestCopyName("raport.pdf", target.id(), all, folderIds, false));
     }
+
+    @Test
+    void handlesWithTrashedDescendantsAndTopLevelTrashDetection() {
+        DriveFolder rootFolder = folder("f1", "Projekt", ItemId.root(), true);
+        DriveFolder subFolder = folder("f2", "Podfolder", rootFolder.id(), true);
+        CloudFile nestedFile = new CloudFile(new ItemId("c1"), ACCOUNT, "plik.pdf", PDF_MIME, subFolder.id(),
+                Instant.EPOCH, true, false, ByteSize.ofBytes(50), "md5");
+        DriveFolder activeFolder = folder("f3", "Aktywny", ItemId.root(), false);
+        CloudFile trashedInActive = new CloudFile(new ItemId("c2"), ACCOUNT, "usuniety.pdf", PDF_MIME,
+                activeFolder.id(), Instant.EPOCH, true, false, ByteSize.ofBytes(80), "md5");
+
+        Map<ItemId, DriveItem> all = Map.of(
+                rootFolder.id(), rootFolder,
+                subFolder.id(), subFolder,
+                nestedFile.id(), nestedFile,
+                activeFolder.id(), activeFolder,
+                trashedInActive.id(), trashedInActive);
+
+        assertEquals(Set.of(subFolder.id(), nestedFile.id()),
+                DriveHierarchy.collectDescendantIds(rootFolder.id(), all.values()));
+        assertTrue(DriveHierarchy.isTopLevelTrashed(rootFolder, all));
+        assertFalse(DriveHierarchy.isTopLevelTrashed(subFolder, all));
+        assertFalse(DriveHierarchy.isTopLevelTrashed(nestedFile, all));
+        assertFalse(DriveHierarchy.isTopLevelTrashed(activeFolder, all));
+        assertTrue(DriveHierarchy.isTopLevelTrashed(trashedInActive, all));
+        assertEquals(2, DriveHierarchy.countTopLevelTrashed(all));
+
+        DriveItem restored = DriveHierarchy.withTrashed(trashedInActive, false);
+        assertFalse(restored.trashed());
+        assertEquals(trashedInActive.name(), restored.name());
+        assertEquals(trashedInActive.parentId(), restored.parentId());
+    }
 }
