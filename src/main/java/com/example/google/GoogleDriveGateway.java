@@ -32,7 +32,7 @@ import java.util.Objects;
 import java.util.function.Function;
 
 public class GoogleDriveGateway implements DriveGateway {
-    private static final String FILE_FIELDS = "id,name,mimeType,parents,modifiedTime,trashed,starred,size,md5Checksum";
+    private static final String FILE_FIELDS = "id,name,mimeType,parents,modifiedTime,trashed,starred,size,md5Checksum,sharedWithMeTime,ownedByMe";
     private static final String LIST_FIELDS = "nextPageToken,files(" + FILE_FIELDS + ")";
     private static final String CHANGES_FIELDS = "nextPageToken,newStartPageToken,changes(fileId,removed,file(" + FILE_FIELDS + "))";
     private static final String ABOUT_FIELDS = "user(emailAddress,displayName,photoLink),storageQuota(limit,usage)";

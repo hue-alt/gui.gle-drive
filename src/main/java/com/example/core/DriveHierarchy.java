@@ -23,6 +23,7 @@ import java.util.Set;
 
 public final class DriveHierarchy {
     public static final String ROOT_LABEL = "Mój dysk";
+    public static final String SHARED_LABEL = "Udostępnione";
     public static final String STARRED_LABEL = "Oznaczone gwiazdką";
     public static final String TRASH_LABEL = "Kosz";
 
@@ -119,7 +120,8 @@ public final class DriveHierarchy {
         if (path.isEmpty()) {
             return ROOT_LABEL;
         }
-        StringBuilder sb = new StringBuilder(ROOT_LABEL);
+        String rootLabel = path.getFirst().sharedWithMe() ? SHARED_LABEL : ROOT_LABEL;
+        StringBuilder sb = new StringBuilder(rootLabel);
         for (DriveItem folder : path) {
             sb.append(" / ").append(folder.name());
         }
@@ -139,7 +141,7 @@ public final class DriveHierarchy {
             Set<ItemId> knownFolderIds) {
         Map<ItemId, List<DriveItem>> childrenByParent = new HashMap<>();
         for (DriveItem item : allItemsById.values()) {
-            if (!item.isNavigable() || item.trashed()) {
+            if (!item.isNavigable() || item.trashed() || item.sharedWithMe()) {
                 continue;
             }
             ItemId parent = effectiveParentId(item, knownFolderIds);
@@ -156,13 +158,13 @@ public final class DriveHierarchy {
         return switch (item) {
             case DriveFolder f -> new DriveFolder(
                     f.id(), f.accountId(), f.name(), f.mimeType(), newParentId,
-                    f.modifiedTime(), f.trashed(), f.starred());
+                    f.modifiedTime(), f.trashed(), f.starred(), f.sharedWithMe());
             case CloudFile c -> new CloudFile(
                     c.id(), c.accountId(), c.name(), c.mimeType(), newParentId,
-                    c.modifiedTime(), c.trashed(), c.starred(), c.size(), c.md5Checksum());
+                    c.modifiedTime(), c.trashed(), c.starred(), c.size(), c.md5Checksum(), c.sharedWithMe());
             case GoogleWorkspaceDoc d -> new GoogleWorkspaceDoc(
                     d.id(), d.accountId(), d.name(), d.mimeType(), newParentId,
-                    d.modifiedTime(), d.trashed(), d.starred());
+                    d.modifiedTime(), d.trashed(), d.starred(), d.sharedWithMe());
         };
     }
 
@@ -170,13 +172,13 @@ public final class DriveHierarchy {
         return switch (item) {
             case DriveFolder f -> new DriveFolder(
                     f.id(), f.accountId(), f.name(), f.mimeType(), f.parentId(),
-                    f.modifiedTime(), trashed, f.starred());
+                    f.modifiedTime(), trashed, f.starred(), f.sharedWithMe());
             case CloudFile c -> new CloudFile(
                     c.id(), c.accountId(), c.name(), c.mimeType(), c.parentId(),
-                    c.modifiedTime(), trashed, c.starred(), c.size(), c.md5Checksum());
+                    c.modifiedTime(), trashed, c.starred(), c.size(), c.md5Checksum(), c.sharedWithMe());
             case GoogleWorkspaceDoc d -> new GoogleWorkspaceDoc(
                     d.id(), d.accountId(), d.name(), d.mimeType(), d.parentId(),
-                    d.modifiedTime(), trashed, d.starred());
+                    d.modifiedTime(), trashed, d.starred(), d.sharedWithMe());
         };
     }
 
@@ -184,14 +186,50 @@ public final class DriveHierarchy {
         return switch (item) {
             case DriveFolder f -> new DriveFolder(
                     f.id(), f.accountId(), f.name(), f.mimeType(), f.parentId(),
-                    f.modifiedTime(), f.trashed(), starred);
+                    f.modifiedTime(), f.trashed(), starred, f.sharedWithMe());
             case CloudFile c -> new CloudFile(
                     c.id(), c.accountId(), c.name(), c.mimeType(), c.parentId(),
-                    c.modifiedTime(), c.trashed(), starred, c.size(), c.md5Checksum());
+                    c.modifiedTime(), c.trashed(), starred, c.size(), c.md5Checksum(), c.sharedWithMe());
             case GoogleWorkspaceDoc d -> new GoogleWorkspaceDoc(
                     d.id(), d.accountId(), d.name(), d.mimeType(), d.parentId(),
-                    d.modifiedTime(), d.trashed(), starred);
+                    d.modifiedTime(), d.trashed(), starred, d.sharedWithMe());
         };
+    }
+
+    public static boolean isTopLevelShared(DriveItem item, Map<ItemId, DriveItem> allItemsById) {
+        if (item == null || item.trashed() || !item.sharedWithMe()) {
+            return false;
+        }
+        if (allItemsById == null || allItemsById.isEmpty()) {
+            return true;
+        }
+        Set<ItemId> visited = new HashSet<>();
+        visited.add(item.id());
+        ItemId cursor = item.parentId();
+        while (cursor != null && !cursor.equals(ItemId.root()) && visited.add(cursor)) {
+            DriveItem parent = allItemsById.get(cursor);
+            if (parent == null) {
+                break;
+            }
+            if (!parent.trashed() && parent.sharedWithMe()) {
+                return false;
+            }
+            cursor = parent.parentId();
+        }
+        return true;
+    }
+
+    public static int countTopLevelShared(Map<ItemId, DriveItem> allItemsById) {
+        if (allItemsById == null || allItemsById.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (DriveItem item : allItemsById.values()) {
+            if (isTopLevelShared(item, allItemsById)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public static int countStarred(Collection<DriveItem> allItems) {

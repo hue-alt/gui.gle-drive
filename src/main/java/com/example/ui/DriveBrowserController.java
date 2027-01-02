@@ -64,6 +64,7 @@ public final class DriveBrowserController {
     private final ExternalAppLauncher appLauncher;
 
     private DriveSession session;
+    private DriveSession sharedSession;
     private Path lastUploadDirectory;
     private boolean isLoggedIn = false;
     private boolean isBusy = false;
@@ -84,6 +85,7 @@ public final class DriveBrowserController {
         this.authService = authService;
         this.driveGateway = driveGateway;
         this.session = new DriveSession(accountId);
+        this.sharedSession = new DriveSession(accountId);
         this.fileMaterializer = new LocalFileMaterializer(driveGateway, Path.of(".cache", "opened"));
         this.appLauncher = new ExternalAppLauncher();
     }
@@ -146,12 +148,20 @@ public final class DriveBrowserController {
         return session.getActiveSection() == DriveSection.STARRED;
     }
 
+    public boolean isInSharedWithMe() {
+        return session.getActiveSection() == DriveSection.SHARED_WITH_ME;
+    }
+
     public boolean isInMyDrive() {
         return session.getActiveSection() == DriveSection.MYSECTION;
     }
 
     public boolean canAcceptExternalDrop() {
         return canInteract() && isInMyDrive();
+    }
+
+    public int getSharedItemCount() {
+        return DriveHierarchy.countTopLevelShared(allItemsById);
     }
 
     public int getStarredItemCount() {
@@ -207,6 +217,15 @@ public final class DriveBrowserController {
             pathBarView.renderStarredHeader();
             return;
         }
+        if (isInSharedWithMe()) {
+            ItemId currentSharedId = sharedSession.getCurrentFolderId();
+            pathBarView.renderSharedBreadcrumbs(
+                    currentSharedId,
+                    DriveHierarchy.buildFolderPath(currentSharedId, allItemsById),
+                    sharedSession.canGoBack(),
+                    sharedSession.canGoForward());
+            return;
+        }
         ItemId currentId = session.getCurrentFolderId();
         pathBarView.renderBreadcrumbs(
                 currentId,
@@ -220,12 +239,28 @@ public final class DriveBrowserController {
             return;
         }
         filterToolbarView.hideSuggestions();
+        if (isInSharedWithMe()) {
+            if (folderId.equals(sharedSession.getCurrentFolderId())) {
+                return;
+            }
+            sharedSession.enterFolder(folderId);
+            refreshCurrentView();
+            return;
+        }
         if (isInStarred()) {
-            session.switchSection(DriveSection.MYSECTION);
+            DriveItem target = allItemsById.get(folderId);
+            DriveSection targetSection = (target != null && target.sharedWithMe())
+                    ? DriveSection.SHARED_WITH_ME
+                    : DriveSection.MYSECTION;
+            session.switchSection(targetSection);
             filterToolbarView.resetFilters();
-            filterToolbarView.setSection(DriveSection.MYSECTION);
-            topBarView.setActiveSection(DriveSection.MYSECTION);
-            session.enterFolder(folderId);
+            filterToolbarView.setSection(targetSection);
+            topBarView.setActiveSection(targetSection);
+            if (targetSection == DriveSection.SHARED_WITH_ME) {
+                sharedSession.enterFolder(folderId);
+            } else {
+                session.enterFolder(folderId);
+            }
             refreshCurrentView();
             updateActionButtonsState();
             return;
@@ -269,7 +304,8 @@ public final class DriveBrowserController {
                     Platform.runLater(new Runnable() {
                         @Override
                         public void run() {
-                            statusBarView.setStatus("Nie udało się otworzyć \"" + item.name() + "\": " + e.getMessage());
+                            statusBarView
+                                    .setStatus("Nie udało się otworzyć \"" + item.name() + "\": " + e.getMessage());
                         }
                     });
                 }
@@ -279,10 +315,17 @@ public final class DriveBrowserController {
     }
 
     public boolean navigateBack() {
+        filterToolbarView.hideSuggestions();
+        if (isInSharedWithMe()) {
+            if (sharedSession.goBack()) {
+                refreshCurrentView();
+                return true;
+            }
+            return false;
+        }
         if (!isInMyDrive()) {
             return false;
         }
-        filterToolbarView.hideSuggestions();
         if (session.goBack()) {
             refreshCurrentView();
             return true;
@@ -291,10 +334,16 @@ public final class DriveBrowserController {
     }
 
     public void navigateForward() {
+        filterToolbarView.hideSuggestions();
+        if (isInSharedWithMe()) {
+            if (sharedSession.goForward()) {
+                refreshCurrentView();
+            }
+            return;
+        }
         if (!isInMyDrive()) {
             return;
         }
-        filterToolbarView.hideSuggestions();
         if (session.goForward()) {
             refreshCurrentView();
         }
@@ -310,6 +359,10 @@ public final class DriveBrowserController {
         }
         if (filterToolbarView.isAnyFilterActive()) {
             filterToolbarView.resetFilters();
+            refreshCurrentView();
+            return true;
+        }
+        if (isInSharedWithMe() && sharedSession.goBack()) {
             refreshCurrentView();
             return true;
         }
@@ -353,6 +406,13 @@ public final class DriveBrowserController {
                     filterToolbarView.getTypeFilter(),
                     MAX_LIVE_SUGGESTIONS);
         }
+        if (isInSharedWithMe()) {
+            return DriveFilterCriteria.suggestSharedItems(
+                    allItemsById,
+                    filterToolbarView.getSearchText(),
+                    filterToolbarView.getTypeFilter(),
+                    MAX_LIVE_SUGGESTIONS);
+        }
         return DriveFilterCriteria.suggestItems(
                 allItemsById.values(),
                 session.getCurrentFolderId(),
@@ -368,6 +428,9 @@ public final class DriveBrowserController {
             return "";
         }
         ItemId parentId = DriveHierarchy.effectiveParentId(item, folderIds);
+        if (item.sharedWithMe() && parentId.equals(ItemId.root())) {
+            return DriveHierarchy.SHARED_LABEL;
+        }
         return DriveHierarchy.formatFolderPath(parentId, allItemsById);
     }
 
@@ -385,6 +448,20 @@ public final class DriveBrowserController {
             if (item.isNavigable()) {
                 enterFolder(item.id());
             } else {
+                refreshCurrentView();
+                activeView.selectItemById(item.id());
+            }
+            return;
+        }
+        if (isInSharedWithMe()) {
+            if (item.isNavigable()) {
+                sharedSession.enterFolder(item.id());
+                refreshCurrentView();
+            } else {
+                ItemId parentId = DriveHierarchy.effectiveParentId(item, folderIds);
+                if (!parentId.equals(sharedSession.getCurrentFolderId())) {
+                    sharedSession.enterFolder(parentId);
+                }
                 refreshCurrentView();
                 activeView.selectItemById(item.id());
             }
@@ -716,6 +793,10 @@ public final class DriveBrowserController {
                         session = new DriveSession(accountId);
                         session.switchSection(currentSection);
                     }
+                    if (!sharedSession.getCurrentFolderId().equals(ItemId.root())
+                            && !folderIds.contains(sharedSession.getCurrentFolderId())) {
+                        sharedSession = new DriveSession(accountId);
+                    }
                     isLoggedIn = true;
                     filterToolbarView.setControlsDisabled(false);
                     filterToolbarView.setSection(session.getActiveSection());
@@ -755,8 +836,10 @@ public final class DriveBrowserController {
                     filterToolbarView.setSection(DriveSection.MYSECTION);
                     filterToolbarView.setControlsDisabled(true);
                     session = new DriveSession(accountId);
+                    sharedSession = new DriveSession(accountId);
                     isLoggedIn = false;
                     topBarView.setActiveSection(DriveSection.MYSECTION);
+                    topBarView.setSharedCount(0);
                     topBarView.setStarredCount(0);
                     topBarView.setTrashCount(0);
                     renderBreadcrumbs();
@@ -1256,6 +1339,7 @@ public final class DriveBrowserController {
 
     private void updateSectionBadges() {
         if (topBarView != null) {
+            topBarView.setSharedCount(getSharedItemCount());
             topBarView.setStarredCount(getStarredItemCount());
             topBarView.setTrashCount(getTrashItemCount());
         }
@@ -1265,6 +1349,7 @@ public final class DriveBrowserController {
         DriveSection section = session.getActiveSection();
         boolean inTrash = section == DriveSection.TRASH;
         boolean inStarred = section == DriveSection.STARRED;
+        boolean inShared = section == DriveSection.SHARED_WITH_ME;
         List<DriveItem> visible = switch (section) {
             case TRASH -> DriveFilterCriteria.filterAndSortTrash(
                     allItemsById,
@@ -1274,6 +1359,14 @@ public final class DriveBrowserController {
                     filterToolbarView.getSortDirection());
             case STARRED -> DriveFilterCriteria.filterAndSortStarred(
                     allItemsById.values(),
+                    filterToolbarView.getSearchText(),
+                    filterToolbarView.getTypeFilter(),
+                    filterToolbarView.getSortField(),
+                    filterToolbarView.getSortDirection());
+            case SHARED_WITH_ME -> DriveFilterCriteria.filterAndSortShared(
+                    allItemsById,
+                    sharedSession.getCurrentFolderId(),
+                    folderIds,
                     filterToolbarView.getSearchText(),
                     filterToolbarView.getTypeFilter(),
                     filterToolbarView.getSortField(),
@@ -1291,7 +1384,10 @@ public final class DriveBrowserController {
 
         boolean globalMode = section == DriveSection.MYSECTION
                 && filterToolbarView.getSearchScope() == SearchScope.GLOBAL;
-        Function<DriveItem, String> locationProvider = (globalMode || inTrash || inStarred)
+        boolean sharedSearchAtRoot = inShared
+                && sharedSession.getCurrentFolderId().equals(ItemId.root())
+                && !filterToolbarView.getSearchText().isBlank();
+        Function<DriveItem, String> locationProvider = (globalMode || inTrash || inStarred || sharedSearchAtRoot)
                 ? this::formatItemParentPath
                 : item -> null;
         String emptyMessage;
@@ -1301,12 +1397,16 @@ public final class DriveBrowserController {
             emptyMessage = switch (section) {
                 case TRASH -> "Brak elementów w koszu spełniających kryteria wyszukiwania lub filtrowania.";
                 case STARRED -> "Brak oznaczonych gwiazdką elementów spełniających kryteria wyszukiwania lub filtrowania.";
+                case SHARED_WITH_ME -> "Brak udostępnionych elementów spełniających kryteria wyszukiwania lub filtrowania.";
                 case MYSECTION -> "Brak elementów spełniających kryteria wyszukiwania lub filtrowania.";
             };
         } else {
             emptyMessage = switch (section) {
                 case TRASH -> "Kosz jest pusty.";
                 case STARRED -> "Brak elementów oznaczonych gwiazdką.";
+                case SHARED_WITH_ME -> sharedSession.getCurrentFolderId().equals(ItemId.root())
+                        ? "Brak elementów udostępnionych dla Ciebie."
+                        : "Ten udostępniony folder jest pusty.";
                 case MYSECTION -> "Ten folder jest pusty.";
             };
         }
@@ -1322,6 +1422,9 @@ public final class DriveBrowserController {
                 case STARRED -> filterToolbarView.isAnyFilterActive()
                         ? "Znaleziono w oznaczonych gwiazdką: " + visible.size()
                         : "Oznaczonych gwiazdką: " + visible.size();
+                case SHARED_WITH_ME -> filterToolbarView.isAnyFilterActive()
+                        ? "Znaleziono w udostępnionych: " + visible.size()
+                        : "Udostępnionych elementów: " + visible.size();
                 case MYSECTION -> filterToolbarView.isAnyFilterActive()
                         ? "Znaleziono elementów: " + visible.size() + (globalMode ? " (cały dysk)" : " (ten folder)")
                         : "Elementów w tym folderze: " + visible.size();

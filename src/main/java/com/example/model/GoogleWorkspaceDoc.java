@@ -4,7 +4,12 @@ import java.time.Instant;
 import java.util.List;
 
 public record GoogleWorkspaceDoc(ItemId id, AccountId accountId, String name,
-                                 MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred) implements DriveItem {
+                                 MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred, boolean sharedWithMe) implements DriveItem {
+
+    public GoogleWorkspaceDoc(ItemId id, AccountId accountId, String name,
+                              MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred) {
+        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, false);
+    }
 
     private static final MimeType DOCX = new MimeType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     private static final MimeType XLSX = new MimeType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
