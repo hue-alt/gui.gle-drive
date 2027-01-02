@@ -146,8 +146,7 @@ public final class DriveListView implements DriveItemsView {
                 "Wklej tutaj (Ctrl+V)",
                 LucideIcon.CLIPBOARD_PASTE.create(14, Color.web("#2563eb"), 1.7));
         pasteHereItem.setOnAction(ev -> onPasteHere.run());
-        backgroundContextMenu.getItems().addAll(uploadFilesItem, uploadFolderItem, new SeparatorMenuItem(),
-                newFolderItem, pasteHereItem);
+        backgroundContextMenu.getItems().addAll(uploadFilesItem, uploadFolderItem, new SeparatorMenuItem(), newFolderItem, pasteHereItem);
 
         trashBackgroundContextMenu = new ContextMenu();
         emptyTrashBackgroundItem = new MenuItem(

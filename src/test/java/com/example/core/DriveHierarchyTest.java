@@ -188,4 +188,19 @@ class DriveHierarchyTest {
         assertEquals(trashedInActive.name(), restored.name());
         assertEquals(trashedInActive.parentId(), restored.parentId());
     }
+
+    @Test
+    void handlesWithStarredAndCountsOnlyActiveStarredItems() {
+        DriveFolder starredFolder = new DriveFolder(
+                new ItemId("sf1"), ACCOUNT, "Ważne", FOLDER_MIME, ItemId.root(), Instant.EPOCH, false, true);
+        CloudFile normalFile = file("c1", "notatka.pdf", ItemId.root());
+        DriveItem starredFile = DriveHierarchy.withStarred(normalFile, true);
+        CloudFile trashedStarred = new CloudFile(
+                new ItemId("c2"), ACCOUNT, "stary.pdf", PDF_MIME, ItemId.root(), Instant.EPOCH, true, true,
+                ByteSize.ofBytes(20), "md5");
+
+        assertTrue(starredFile.starred());
+        assertFalse(DriveHierarchy.withStarred(starredFile, false).starred());
+        assertEquals(2, DriveHierarchy.countStarred(List.of(starredFolder, starredFile, normalFile, trashedStarred)));
+    }
 }

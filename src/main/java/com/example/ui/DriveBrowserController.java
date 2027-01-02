@@ -269,8 +269,7 @@ public final class DriveBrowserController {
                     Platform.runLater(new Runnable() {
                         @Override
                         public void run() {
-                            statusBarView
-                                    .setStatus("Nie udało się otworzyć \"" + item.name() + "\": " + e.getMessage());
+                            statusBarView.setStatus("Nie udało się otworzyć \"" + item.name() + "\": " + e.getMessage());
                         }
                     });
                 }
@@ -1301,8 +1300,7 @@ public final class DriveBrowserController {
         } else if (filterToolbarView.isAnyFilterActive()) {
             emptyMessage = switch (section) {
                 case TRASH -> "Brak elementów w koszu spełniających kryteria wyszukiwania lub filtrowania.";
-                case STARRED ->
-                    "Brak oznaczonych gwiazdką elementów spełniających kryteria wyszukiwania lub filtrowania.";
+                case STARRED -> "Brak oznaczonych gwiazdką elementów spełniających kryteria wyszukiwania lub filtrowania.";
                 case MYSECTION -> "Brak elementów spełniających kryteria wyszukiwania lub filtrowania.";
             };
         } else {
