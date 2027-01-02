@@ -45,6 +45,8 @@ public final class GoogleDriveMapper {
         String description = file.getDescription() != null && !file.getDescription().isBlank()
                 ? file.getDescription()
                 : null;
+        String webViewLink = normalizeLink(file.getWebViewLink());
+        String webContentLink = normalizeLink(file.getWebContentLink());
 
         if (mimeType.isFolder()) {
             String folderColorRgb = file.getFolderColorRgb() != null && !file.getFolderColorRgb().isBlank()
@@ -52,11 +54,12 @@ public final class GoogleDriveMapper {
                     : null;
             return new DriveFolder(
                     id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred,
-                    sharedWithMe, folderColorRgb, description);
+                    sharedWithMe, folderColorRgb, description, webViewLink);
         }
         if (mimeType.isGoogleWorkspace()) {
             return new GoogleWorkspaceDoc(
-                    id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe, description);
+                    id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe,
+                    description, webViewLink);
         }
 
         ByteSize size = file.getSize() != null && file.getSize() >= 0
@@ -64,7 +67,14 @@ public final class GoogleDriveMapper {
                 : ByteSize.unknown();
         return new CloudFile(
                 id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred,
-                size, file.getMd5Checksum(), sharedWithMe, description);
+                size, file.getMd5Checksum(), sharedWithMe, description, webViewLink, webContentLink);
+    }
+
+    private static String normalizeLink(String link) {
+        if (link == null || link.isBlank()) {
+            return null;
+        }
+        return link.trim();
     }
 
     public static AccountProfile toAccountProfile(AccountId accountId, About about, Instant syncedAt) {

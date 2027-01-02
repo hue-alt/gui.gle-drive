@@ -24,6 +24,7 @@ import com.example.model.DriveFolder;
 import com.example.model.DriveItem;
 import com.example.model.GoogleWorkspaceDoc;
 import com.example.model.ItemId;
+import com.example.model.ItemLinks;
 import com.example.model.MimeType;
 import com.example.opener.ExternalAppLauncher;
 import com.example.opener.LocalFileMaterializer;
@@ -32,6 +33,8 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
@@ -559,6 +562,86 @@ public final class DriveBrowserController {
                         false, "Błąd podczas tworzenia skrótu \"" + targetItem.name() + "\": " + e.getMessage()));
             }
         });
+    }
+
+    public void copyItemLink(DriveItem item) {
+        if (!canInteract() || item == null) {
+            return;
+        }
+        DriveItem current = allItemsById.getOrDefault(item.id(), item);
+        String cachedLink = current.webViewLink();
+        if (cachedLink != null && !cachedLink.isBlank()) {
+            putLinkInSystemClipboard(cachedLink);
+            statusBarView.setStatus("Skopiowano link do schowka: \"" + current.name() + "\"");
+            return;
+        }
+        statusBarView.setBusy(true, "Pobieranie linku dla \"" + current.name() + "\"...");
+        executor.submit(() -> {
+            try {
+                ItemLinks links = driveGateway.fetchItemLinks(accountId, current.id());
+                String resolved = links.hasWebViewLink()
+                        ? links.webViewLink()
+                        : fallbackWebViewLink(current);
+                Platform.runLater(() -> {
+                    putLinkInSystemClipboard(resolved);
+                    statusBarView.setBusy(!inFlightMoves.isEmpty() || isBusy,
+                            "Skopiowano link do schowka: \"" + current.name() + "\"");
+                });
+            } catch (RuntimeException e) {
+                String fallback = fallbackWebViewLink(current);
+                Platform.runLater(() -> {
+                    putLinkInSystemClipboard(fallback);
+                    statusBarView.setBusy(!inFlightMoves.isEmpty() || isBusy,
+                            "Skopiowano link do schowka: \"" + current.name() + "\"");
+                });
+            }
+        });
+    }
+
+    public void copyItemDownloadLink(DriveItem item) {
+        if (!canInteract() || item == null) {
+            return;
+        }
+        DriveItem current = allItemsById.getOrDefault(item.id(), item);
+        String cachedLink = current.webContentLink();
+        if (cachedLink != null && !cachedLink.isBlank()) {
+            putLinkInSystemClipboard(cachedLink);
+            statusBarView.setStatus("Skopiowano link do pobrania: \"" + current.name() + "\"");
+            return;
+        }
+        statusBarView.setBusy(true, "Pobieranie linku do pobrania dla \"" + current.name() + "\"...");
+        executor.submit(() -> {
+            try {
+                ItemLinks links = driveGateway.fetchItemLinks(accountId, current.id());
+                Platform.runLater(() -> {
+                    if (links.hasWebContentLink()) {
+                        putLinkInSystemClipboard(links.webContentLink());
+                        statusBarView.setBusy(!inFlightMoves.isEmpty() || isBusy,
+                                "Skopiowano link do pobrania: \"" + current.name() + "\"");
+                    } else {
+                        statusBarView.setBusy(!inFlightMoves.isEmpty() || isBusy,
+                                "Ten element nie udostępnia bezpośredniego linku do pobrania.");
+                    }
+                });
+            } catch (RuntimeException e) {
+                Platform.runLater(() -> statusBarView.setBusy(!inFlightMoves.isEmpty() || isBusy,
+                        "Nie udało się pobrać linku do pobrania: " + e.getMessage()));
+            }
+        });
+    }
+
+    private static void putLinkInSystemClipboard(String url) {
+        ClipboardContent content = new ClipboardContent();
+        content.putString(url);
+        content.putUrl(url);
+        Clipboard.getSystemClipboard().setContent(content);
+    }
+
+    private static String fallbackWebViewLink(DriveItem item) {
+        if (item.isNavigable()) {
+            return "https://drive.google.com/drive/folders/" + item.id().value();
+        }
+        return "https://drive.google.com/file/d/" + item.id().value() + "/view";
     }
 
     public void copyItemToClipboard(DriveItem item) {

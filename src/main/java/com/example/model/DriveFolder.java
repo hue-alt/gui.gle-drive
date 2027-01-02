@@ -13,17 +13,22 @@ public record DriveFolder(
         boolean starred,
         boolean sharedWithMe,
         String folderColorRgb,
-        String description) implements DriveItem {
+        String description,
+        String webViewLink) implements DriveItem {
     public DriveFolder(ItemId id, AccountId accountId, String name, MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred) {
-        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, false, null, null);
+        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, false, null, null, null);
     }
 
     public DriveFolder(ItemId id, AccountId accountId, String name, MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred, boolean sharedWithMe) {
-        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe, null, null);
+        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe, null, null, null);
     }
 
     public DriveFolder(ItemId id, AccountId accountId, String name, MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred, boolean sharedWithMe, String folderColorRgb) {
-        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe, folderColorRgb, null);
+        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe, folderColorRgb, null, null);
+    }
+
+    public DriveFolder(ItemId id, AccountId accountId, String name, MimeType mimeType, ItemId parentId, Instant modifiedTime, boolean trashed, boolean starred, boolean sharedWithMe, String folderColorRgb, String description) {
+        this(id, accountId, name, mimeType, parentId, modifiedTime, trashed, starred, sharedWithMe, folderColorRgb, description, null);
     }
     @Override
     public String defaultAction(){

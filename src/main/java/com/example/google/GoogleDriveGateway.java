@@ -8,6 +8,7 @@ import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
+import com.example.model.ItemLinks;
 import com.example.model.MimeType;
 import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.client.googleapis.media.MediaHttpUploader;
@@ -32,7 +33,7 @@ import java.util.Objects;
 import java.util.function.Function;
 
 public class GoogleDriveGateway implements DriveGateway {
-    private static final String FILE_FIELDS = "id,name,mimeType,parents,modifiedTime,trashed,starred,size,md5Checksum,sharedWithMeTime,ownedByMe,folderColorRgb,description";
+    private static final String FILE_FIELDS = "id,name,mimeType,parents,modifiedTime,trashed,starred,size,md5Checksum,sharedWithMeTime,ownedByMe,folderColorRgb,description,webViewLink,webContentLink";
     private static final String LIST_FIELDS = "nextPageToken,files(" + FILE_FIELDS + ")";
     private static final String CHANGES_FIELDS = "nextPageToken,newStartPageToken,changes(fileId,removed,file(" + FILE_FIELDS + "))";
     private static final String ABOUT_FIELDS = "user(emailAddress,displayName,photoLink),storageQuota(limit,usage)";
@@ -412,6 +413,23 @@ public class GoogleDriveGateway implements DriveGateway {
         } catch (IOException e) {
             throw new DriveSyncException(
                     "Failed to update description for item " + itemId.value() + " on Google Drive", e);
+        }
+    }
+
+    @Override
+    public ItemLinks fetchItemLinks(AccountId accountId, ItemId itemId) {
+        Objects.requireNonNull(accountId, "accountId must not be null");
+        Objects.requireNonNull(itemId, "itemId must not be null");
+        Drive drive = clientProvider.apply(accountId);
+        try {
+            File file = drive.files().get(itemId.value())
+                    .setSupportsAllDrives(true)
+                    .setFields("id,webViewLink,webContentLink")
+                    .execute();
+            return new ItemLinks(file.getWebViewLink(), file.getWebContentLink());
+        } catch (IOException e) {
+            throw new DriveSyncException(
+                    "Failed to fetch links for item " + itemId.value() + " from Google Drive", e);
         }
     }
 

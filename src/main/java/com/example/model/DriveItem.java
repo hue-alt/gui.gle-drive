@@ -17,6 +17,12 @@ public sealed interface DriveItem permits DriveFolder, CloudFile, GoogleWorkspac
     default String description() {
         return null;
     }
+    default String webViewLink() {
+        return null;
+    }
+    default String webContentLink() {
+        return null;
+    }
     String defaultAction();
     boolean isNavigable();
     boolean isSupportingDownloads();

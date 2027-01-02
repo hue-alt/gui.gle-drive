@@ -158,13 +158,15 @@ public final class DriveHierarchy {
         return switch (item) {
             case DriveFolder f -> new DriveFolder(
                     f.id(), f.accountId(), f.name(), f.mimeType(), newParentId,
-                    f.modifiedTime(), f.trashed(), f.starred(), f.sharedWithMe(), f.folderColorRgb(), f.description());
+                    f.modifiedTime(), f.trashed(), f.starred(), f.sharedWithMe(), f.folderColorRgb(), f.description(),
+                    f.webViewLink());
             case CloudFile c -> new CloudFile(
                     c.id(), c.accountId(), c.name(), c.mimeType(), newParentId,
-                    c.modifiedTime(), c.trashed(), c.starred(), c.size(), c.md5Checksum(), c.sharedWithMe(), c.description());
+                    c.modifiedTime(), c.trashed(), c.starred(), c.size(), c.md5Checksum(), c.sharedWithMe(), c.description(),
+                    c.webViewLink(), c.webContentLink());
             case GoogleWorkspaceDoc d -> new GoogleWorkspaceDoc(
                     d.id(), d.accountId(), d.name(), d.mimeType(), newParentId,
-                    d.modifiedTime(), d.trashed(), d.starred(), d.sharedWithMe(), d.description());
+                    d.modifiedTime(), d.trashed(), d.starred(), d.sharedWithMe(), d.description(), d.webViewLink());
         };
     }
 
@@ -172,13 +174,15 @@ public final class DriveHierarchy {
         return switch (item) {
             case DriveFolder f -> new DriveFolder(
                     f.id(), f.accountId(), f.name(), f.mimeType(), f.parentId(),
-                    f.modifiedTime(), trashed, f.starred(), f.sharedWithMe(), f.folderColorRgb(), f.description());
+                    f.modifiedTime(), trashed, f.starred(), f.sharedWithMe(), f.folderColorRgb(), f.description(),
+                    f.webViewLink());
             case CloudFile c -> new CloudFile(
                     c.id(), c.accountId(), c.name(), c.mimeType(), c.parentId(),
-                    c.modifiedTime(), trashed, c.starred(), c.size(), c.md5Checksum(), c.sharedWithMe(), c.description());
+                    c.modifiedTime(), trashed, c.starred(), c.size(), c.md5Checksum(), c.sharedWithMe(), c.description(),
+                    c.webViewLink(), c.webContentLink());
             case GoogleWorkspaceDoc d -> new GoogleWorkspaceDoc(
                     d.id(), d.accountId(), d.name(), d.mimeType(), d.parentId(),
-                    d.modifiedTime(), trashed, d.starred(), d.sharedWithMe(), d.description());
+                    d.modifiedTime(), trashed, d.starred(), d.sharedWithMe(), d.description(), d.webViewLink());
         };
     }
 
@@ -186,13 +190,15 @@ public final class DriveHierarchy {
         return switch (item) {
             case DriveFolder f -> new DriveFolder(
                     f.id(), f.accountId(), f.name(), f.mimeType(), f.parentId(),
-                    f.modifiedTime(), f.trashed(), starred, f.sharedWithMe(), f.folderColorRgb(), f.description());
+                    f.modifiedTime(), f.trashed(), starred, f.sharedWithMe(), f.folderColorRgb(), f.description(),
+                    f.webViewLink());
             case CloudFile c -> new CloudFile(
                     c.id(), c.accountId(), c.name(), c.mimeType(), c.parentId(),
-                    c.modifiedTime(), c.trashed(), starred, c.size(), c.md5Checksum(), c.sharedWithMe(), c.description());
+                    c.modifiedTime(), c.trashed(), starred, c.size(), c.md5Checksum(), c.sharedWithMe(), c.description(),
+                    c.webViewLink(), c.webContentLink());
             case GoogleWorkspaceDoc d -> new GoogleWorkspaceDoc(
                     d.id(), d.accountId(), d.name(), d.mimeType(), d.parentId(),
-                    d.modifiedTime(), d.trashed(), starred, d.sharedWithMe(), d.description());
+                    d.modifiedTime(), d.trashed(), starred, d.sharedWithMe(), d.description(), d.webViewLink());
         };
     }
 
@@ -200,7 +206,7 @@ public final class DriveHierarchy {
         return new DriveFolder(
                 folder.id(), folder.accountId(), folder.name(), folder.mimeType(), folder.parentId(),
                 folder.modifiedTime(), folder.trashed(), folder.starred(), folder.sharedWithMe(),
-                folderColorRgb, folder.description());
+                folderColorRgb, folder.description(), folder.webViewLink());
     }
 
     public static DriveItem withDescription(DriveItem item, String description) {
@@ -208,13 +214,15 @@ public final class DriveHierarchy {
         return switch (item) {
             case DriveFolder f -> new DriveFolder(
                     f.id(), f.accountId(), f.name(), f.mimeType(), f.parentId(),
-                    f.modifiedTime(), f.trashed(), f.starred(), f.sharedWithMe(), f.folderColorRgb(), normalized);
+                    f.modifiedTime(), f.trashed(), f.starred(), f.sharedWithMe(), f.folderColorRgb(), normalized,
+                    f.webViewLink());
             case CloudFile c -> new CloudFile(
                     c.id(), c.accountId(), c.name(), c.mimeType(), c.parentId(),
-                    c.modifiedTime(), c.trashed(), c.starred(), c.size(), c.md5Checksum(), c.sharedWithMe(), normalized);
+                    c.modifiedTime(), c.trashed(), c.starred(), c.size(), c.md5Checksum(), c.sharedWithMe(), normalized,
+                    c.webViewLink(), c.webContentLink());
             case GoogleWorkspaceDoc d -> new GoogleWorkspaceDoc(
                     d.id(), d.accountId(), d.name(), d.mimeType(), d.parentId(),
-                    d.modifiedTime(), d.trashed(), d.starred(), d.sharedWithMe(), normalized);
+                    d.modifiedTime(), d.trashed(), d.starred(), d.sharedWithMe(), normalized, d.webViewLink());
         };
     }
 

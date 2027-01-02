@@ -5,6 +5,7 @@ import com.example.model.AccountId;
 import com.example.model.AccountProfile;
 import com.example.model.DriveItem;
 import com.example.model.ItemId;
+import com.example.model.ItemLinks;
 import com.example.model.MimeType;
 
 import java.nio.file.Path;
@@ -62,6 +63,9 @@ public interface DriveGateway {
     }
     default DriveItem updateDescription(AccountId accountId, ItemId itemId, String description) {
         throw new UnsupportedOperationException("updateDescription is not supported by " + getClass().getSimpleName());
+    }
+    default ItemLinks fetchItemLinks(AccountId accountId, ItemId itemId) {
+        throw new UnsupportedOperationException("fetchItemLinks is not supported by " + getClass().getSimpleName());
     }
     String fetchStartPageToken(AccountId accountId);
     PageChanges fetchChanges(AccountId accountId, String pageToken);
